@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { RULES } from '../web/config.mjs';
-import { updateSenses } from '../web/senses.mjs';
+import { predatorSignal, updateSenses } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
 
 const idle = { x: 0, y: 0, aim: null, burst: false, bite: false, toggle: false };
@@ -70,6 +70,29 @@ test('an eel strike can end a run and a fresh run resets its stats', () => {
   tick(game);
   assert.equal(game.time, time);
   assert.equal(createGame().player.energy, RULES.energy);
+});
+
+test('offscreen warnings follow relative motion, bearing and pursuit', () => {
+  const player = createGame().player;
+  const eel = spawn('eel', player.x + 620, player.y);
+  eel.vx = -eel.speed;
+  const far = predatorSignal(player, eel, 1);
+  assert.equal(far.dx, 1);
+  assert.ok(far.strength > 0);
+  assert.equal(predatorSignal(player, eel, 1.1, far).at, far.at);
+  player.vx = -eel.speed * 2;
+  assert.equal(predatorSignal(player, eel, 1.2, far), null);
+  player.vx = 0;
+  eel.x = player.x - 190;
+  eel.vx = eel.speed;
+  eel.state = 'hunt';
+  const close = predatorSignal(player, eel, 1.3, far);
+  assert.equal(close.dx, -1);
+  assert.ok(close.strength > far.strength);
+  assert.ok(close.period < far.period);
+  assert.equal(close.at, 1.3);
+  eel.x = player.x + RULES.predatorRange + 5;
+  assert.equal(predatorSignal(player, eel, 2, close), null);
 });
 
 test('starvation ends the run and surviving deep enough triggers inward pressure waves', () => {

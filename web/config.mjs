@@ -2,7 +2,8 @@ export const FIELD = { width: 4200, height: 2800, cell: 180 };
 export const RULES = {
   energy: 100, rest: .59, swim: .8, burst: 2.7, lamp: 1.32, bite: 2,
   biteRange: 67, biteCone: .66, biteDelay: .38, lureRadius: 62, lightRadius: 169,
-  encounterAt: 68
+  encounterAt: 68, encounterDuration: 9,
+  predatorRange: 780, preyRange: 325
 };
 export const SPECIES = {
   copepod: { size: 11, speed: 33, food: 15, mass: 1, color: '#a7eadd', count: 27 },

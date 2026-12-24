@@ -21,8 +21,9 @@ function ripple(ctx, wave, time) {
   crest.addColorStop(.5, hue);
   crest.addColorStop(1, hue + '00');
   ctx.strokeStyle = crest;
+  const strengthScale = ctx.globalAlpha;
   for (let i = 0; i < 2; i++) {
-    ctx.globalAlpha = opacity * (i ? .35 : 1);
+    ctx.globalAlpha = strengthScale * opacity * (i ? .35 : 1);
     ctx.lineWidth = wave.strength > 40 ? 1.15 : .65;
     ctx.beginPath();
     for (let k = 0; k <= 54; k++) {
@@ -35,8 +36,32 @@ function ripple(ctx, wave, time) {
   ctx.restore();
 }
 
+/** Let an offscreen pressure front travel into view along the eel's bearing. */
+function offshoreWave(ctx, game, view) {
+  if (!game.threat) return;
+  const { dx, dy, gap, at, period, strength } = game.threat;
+  const p = game.player;
+  const width = view.width / view.zoom;
+  const height = view.height / view.zoom;
+  const edgeX = dx > 0 ? view.x + width : view.x;
+  const edgeY = dy > 0 ? view.y + height : view.y;
+  const toX = dx ? (edgeX - p.x) / dx : Infinity;
+  const toY = dy ? (edgeY - p.y) / dy : Infinity;
+  const edge = Math.min(toX, toY);
+  if (gap <= edge) return;
+  ctx.save();
+  ctx.globalAlpha = clamp((gap - edge) / 35, 0, 1) * strength;
+  const reach = edge + 6;
+  ripple(ctx, {
+    x: p.x + dx * reach, y: p.y + dy * reach, angle: Math.atan2(-dy, -dx),
+    strength: 74, at, life: period, reverse: false
+  }, game.time);
+  ctx.restore();
+}
+
 /** Paint faint wakes and transition from anonymous outlines to lit anatomy. */
-function paintSenses(ctx, game) {
+function paintSenses(ctx, game, view) {
+  offshoreWave(ctx, game, view);
   for (const wave of game.waves) ripple(ctx, wave, game.time);
   for (const c of nearby(game.cells, game.player, 540)) {
     const { light, outline } = visibility(game, c);
@@ -176,7 +201,7 @@ function paintWorld(ctx, view, game, gardens, dt, intensity) {
   if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
   illuminate(ctx, game);
   paintWake(ctx, game.player, game.time);
-  paintSenses(ctx, game);
+  paintSenses(ctx, game, view);
   paintAngler(ctx, game);
   paintBulb(ctx, game);
   paintBite(ctx, game);
@@ -229,7 +254,7 @@ export function createRenderer(canvas) {
       follow(view, game.player, 1 - Math.exp(-8 * dt));
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const age = game.encounter ? game.time - game.encounter.start : Infinity;
-      const intensity = age < 9 ? Math.sin(age / 9 * Math.PI) : 0;
+      const intensity = age < RULES.encounterDuration ? Math.sin(age / RULES.encounterDuration * Math.PI) : 0;
       const light = {
         x: (game.lure.x - view.x) * view.zoom,
         y: (game.lure.y - view.y) * view.zoom,

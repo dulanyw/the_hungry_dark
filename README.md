@@ -12,6 +12,12 @@ Swim with WASD or the arrow keys. Aim the lure and bite with the mouse. Right-cl
 
 Bite when prey come close to the fish's mouth. The light reaches beyond the bite range. Copepods approach readily, lanternfish hesitate, shrimp dart away from fast swimmers, and glass squid periodically stop moving. The gulper eel responds to motion and light. Biomass and survival time contribute to your score, and the game saves your best completed run in your browser.
 
+## Listen
+
+Sound starts when you descend. A deep growl pans toward an approaching eel, even beyond the screen. Faster pressure pulses signal a closing threat. Look for ripples moving in from that edge if you play muted. Press M or use the speaker button to toggle sound. Your browser remembers the setting.
+
+The Web Audio API synthesizes the water, creature calls and action sounds locally.
+
 ## Checks
 
 Run `node tests/game.test.mjs`.

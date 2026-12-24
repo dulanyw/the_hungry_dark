@@ -43,15 +43,23 @@
       </div>
     </div>
   </main>
+  <button id="sound" type="button" aria-label="Sound" aria-pressed="true" aria-keyshortcuts="M" title="Mute (M)">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+      <path class="audible" d="M15 8q4 4 0 8m3-11q7 7 0 14"/>
+      <path class="silent" d="m16 9 6 6m0-6-6 6"/>
+    </svg>
+  </button>
   <dialog id="instructions" aria-labelledby="how">
     <h2 id="how">How to play</h2>
-    <p>Watch for ripples in the dark. Light your lure to draw prey close, then bite to replenish energy. Light and fast swimming can attract the gulper eel.</p>
+    <p>Light your lure to draw prey close, then bite to replenish energy. A low growl and ripples at the edge of the screen warn you which way the eel is coming from.</p>
     <dl>
       <div><dt>Swim</dt><dd>WASD / Arrows</dd></div>
       <div><dt>Aim</dt><dd>Mouse</dd></div>
       <div><dt>Bite</dt><dd>Left click / Enter</dd></div>
       <div><dt>Toggle lure</dt><dd>Right click / Space</dd></div>
       <div><dt>Burst</dt><dd>Shift</dd></div>
+      <div><dt>Toggle sound</dt><dd>M</dd></div>
       <div><dt>Pause</dt><dd>Esc</dd></div>
     </dl>
     <form method="dialog"><button autofocus>Back</button></form>

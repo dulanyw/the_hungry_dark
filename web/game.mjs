@@ -15,7 +15,7 @@ export function createGame() {
     creatures.push(spawn(kind, player.x + Math.cos(angle) * (96 + i * 14), player.y + Math.sin(angle) * (96 + i * 14)));
   }
   return { field: FIELD, player, creatures, lure: { x: player.x + RULES.lureRadius, y: player.y },
-    cells: indexCreatures(creatures), waves: [], memory: [], encounter: null,
+    cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
     time: 0, biomass: 0, score: 0, death: '', feed: 0, lightMix: 0 };
 }
 

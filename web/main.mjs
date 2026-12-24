@@ -2,6 +2,7 @@ import { createGame, step } from './game.mjs';
 import { bindInput } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
+import { createAudio } from './audio.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -13,6 +14,10 @@ const guide = get('instructions');
 const pauseButton = get('pause');
 const energy = get('energy');
 const scoreKey = 'the-hungry-dark.high-score';
+const soundKey = 'the-hungry-dark.sound';
+const soundButton = get('sound');
+const audio = createAudio(disableSound);
+let soundEnabled = readSound();
 let game = createGame();
 let mode = 'title';
 let best = readBest();
@@ -22,6 +27,39 @@ let drift = 0;
 const input = bindInput(canvas, pauseGame);
 renderer.reset(game);
 reflectBest();
+reflectSound();
+
+/** Default to sound after Descend unless the player previously muted it. */
+function readSound() {
+  try { return localStorage.getItem(soundKey) !== 'off'; } catch { return true; }
+}
+
+/** Keep the speaker icon, shortcut tooltip and accessible state in sync. */
+function reflectSound() {
+  soundButton.setAttribute('aria-pressed', String(soundEnabled));
+  soundButton.title = soundEnabled ? 'Mute (M)' : 'Enable sound (M)';
+}
+
+/** Keep playing with visual warnings if Web Audio cannot open the device. */
+function disableSound() {
+  soundEnabled = false;
+  reflectSound();
+  soundButton.disabled = true;
+  soundButton.title = 'Sound unavailable';
+  soundButton.setAttribute('aria-label', soundButton.title);
+}
+
+/** Change the saved preference without starting playback on a menu. */
+function toggleSound() {
+  if (soundButton.disabled) return;
+  soundEnabled = !soundEnabled;
+  try { localStorage.setItem(soundKey, soundEnabled ? 'on' : 'off'); } catch { /* Session only. */ }
+  reflectSound();
+  if (!soundEnabled) audio.silence('muted');
+  if (mode !== 'playing') return;
+  if (soundEnabled) audio.start(game);
+  canvas.focus({ preventScroll: true });
+}
 
 /** Read the local best score, falling back to session-only scores if storage is disabled. */
 function readBest() {
@@ -64,6 +102,7 @@ function playGame() {
     updateHud();
   }
   mode = 'playing';
+  if (soundEnabled) audio.start(game);
   menu.hidden = true;
   hud.hidden = false;
   input.enable(true);
@@ -74,12 +113,14 @@ function playGame() {
 function pauseGame() {
   if (mode !== 'playing') return;
   mode = 'paused';
+  audio.silence(mode);
   showMenu('Dive paused', 'Resume');
 }
 
 /** Store a completed run and show final survival, feeding and score statistics. */
 function endGame() {
   mode = 'ended';
+  audio.silence(mode);
   best = Math.max(best, game.score);
   try { localStorage.setItem(scoreKey, String(best)); } catch { /* Best remains available in memory. */ }
   showMenu('Dive ended', 'Descend again');
@@ -108,6 +149,7 @@ function frame(timestamp) {
   if (mode !== 'paused') drift += dt;
   if (mode === 'playing') {
     step(game, input.read(renderer.camera), dt, updateSenses);
+    if (soundEnabled) audio.update(game);
     updateHud();
     if (game.death) endGame();
   }
@@ -116,10 +158,12 @@ function frame(timestamp) {
 }
 
 play.addEventListener('click', playGame);
+soundButton.addEventListener('click', toggleSound);
 get('guide').addEventListener('click', () => guide.showModal());
 pauseButton.addEventListener('click', pauseGame);
 window.addEventListener('blur', pauseGame);
 window.addEventListener('keydown', event => {
+  if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleSound();
   if (!guide.open && mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
 });
 requestAnimationFrame(frame);
