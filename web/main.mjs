@@ -1,0 +1,118 @@
+import { createGame, step } from './game.mjs';
+import { bindInput } from './input.mjs';
+import { createRenderer } from './render.mjs';
+import { updateSenses } from './senses.mjs';
+
+const get = id => document.getElementById(id);
+const canvas = document.querySelector('canvas');
+const renderer = createRenderer(canvas);
+const menu = get('menu');
+const hud = get('hud');
+const play = get('play');
+const pauseButton = get('pause');
+const energy = get('energy');
+const scoreKey = 'the-hungry-dark.high-score';
+let game = createGame();
+let mode = 'title';
+let best = readBest();
+let lastFrame;
+let drift = 0;
+
+const input = bindInput(canvas, pauseGame);
+renderer.reset(game);
+reflectBest();
+
+/** Read the local best score, falling back to session-only scores if storage is disabled. */
+function readBest() {
+  try {
+    const stored = Number(localStorage.getItem(scoreKey));
+    return Number.isFinite(stored) ? Math.max(0, stored) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Display the best score in the start, pause and end panels. */
+function reflectBest() {
+  get('best').textContent = 'Best score ' + best.toLocaleString();
+}
+
+/** Format elapsed simulation time independently of frame rate or time spent paused. */
+function clock(seconds) {
+  const minutes = String(Math.floor(seconds / 60)).padStart(2, '0');
+  return minutes + ':' + String(Math.floor(seconds) % 60).padStart(2, '0');
+}
+
+/** Reflect the live run in the HUD and flag low energy with its exact value. */
+function updateHud() {
+  const units = Math.ceil(game.player.energy);
+  energy.value = game.player.energy;
+  energy.setAttribute('aria-valuetext', units + ' percent');
+  energy.classList.toggle('low', units <= 25);
+  get('time').textContent = clock(game.time);
+  get('mass').textContent = game.biomass;
+  get('score').textContent = game.score;
+}
+
+/** Enter a run or continue the existing run after a pause. */
+function playGame() {
+  if (mode !== 'paused') {
+    game = createGame();
+    renderer.reset(game);
+    updateHud();
+  }
+  mode = 'playing';
+  menu.hidden = true;
+  hud.hidden = false;
+  input.enable(true);
+  canvas.focus({ preventScroll: true });
+}
+
+/** Freeze simulation and release held input until the player resumes. */
+function pauseGame() {
+  if (mode !== 'playing') return;
+  mode = 'paused';
+  showMenu('Paused', 'Resume');
+}
+
+/** Store a completed run and show final survival, feeding and score statistics. */
+function endGame() {
+  mode = 'ended';
+  best = Math.max(best, game.score);
+  try { localStorage.setItem(scoreKey, String(best)); } catch { /* Best remains available in memory. */ }
+  showMenu(game.death + ' Survived ' + clock(game.time) + ' · ' + game.biomass + ' biomass · ' + game.score + ' score', 'Descend again');
+}
+
+/** Present the current panel and put keyboard focus on its primary action. */
+function showMenu(message, action) {
+  input.enable(false);
+  hud.hidden = true;
+  get('message').textContent = message;
+  play.textContent = action;
+  reflectBest();
+  menu.hidden = false;
+  play.focus({ preventScroll: true });
+}
+
+/** Simulate active runs and paint the current view using a bounded frame delta. */
+function frame(timestamp) {
+  const dt = lastFrame === undefined ? 0 : Math.min(.04, (timestamp - lastFrame) / 1000);
+  lastFrame = timestamp;
+  if (mode !== 'paused') drift += dt;
+  if (mode === 'playing') {
+    step(game, input.read(renderer.camera), dt, updateSenses);
+    updateHud();
+    if (game.death) endGame();
+  }
+  renderer.paint(game, mode === 'paused' ? 0 : dt, drift);
+  requestAnimationFrame(frame);
+}
+
+play.addEventListener('click', playGame);
+pauseButton.addEventListener('click', pauseGame);
+window.addEventListener('blur', pauseGame);
+window.addEventListener('keydown', event => {
+  if (mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
+});
+canvas.tabIndex = -1;
+requestAnimationFrame(frame);

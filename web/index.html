@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Hungry Dark</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.mjs"></script>
+</head>
+<body>
+<canvas aria-label="Underwater game view"></canvas>
+<header id="hud" hidden>
+<div class="energy"><label for="energy">Energy</label><progress id="energy" max="100" value="100"></progress></div>
+<div class="stats"><span id="time">00:00</span><span><b id="mass">0</b> biomass</span><span><b id="score">0</b> score</span></div>
+<div class="actions"><button id="pause" type="button">Pause</button></div>
+</header>
+<main id="menu">
+<div class="panel">
+<h1>The Hungry Dark</h1>
+<p id="message">Swim to sense movement. Light your lure to draw prey close. Bite to feed.</p>
+<button id="play" type="button">Descend</button>
+<p id="best"></p>
+<dl><div><dt>Swim</dt><dd>WASD / arrows</dd></div><div><dt>Aim</dt><dd>Mouse</dd></div><div><dt>Bite</dt><dd>Left click / Enter</dd></div><div><dt>Lure</dt><dd>Right click / Space</dd></div><div><dt>Burst</dt><dd>Shift</dd></div><div><dt>Pause</dt><dd>Esc</dd></div></dl>
+</div>
+</main>
+</body>
+</html>
