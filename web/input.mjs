@@ -42,7 +42,7 @@ export function bindInput(canvas, pause) {
         x: pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft'),
         y: pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp'),
         burst: Boolean(pressed('ShiftLeft', 'ShiftRight')), bite, toggle,
-        aim: aim && { x: aim.x + camera.x, y: aim.y + camera.y }
+        aim: aim && { x: aim.x / camera.zoom + camera.x, y: aim.y / camera.zoom + camera.y }
       };
       bite = false;
       toggle = false;

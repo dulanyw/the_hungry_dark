@@ -4,6 +4,7 @@ import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { RULES } from '../web/config.mjs';
 import { updateSenses } from '../web/senses.mjs';
+import { fishPose } from '../web/fish.mjs';
 
 const idle = { x: 0, y: 0, aim: null, burst: false, bite: false, toggle: false };
 
@@ -11,6 +12,22 @@ const idle = { x: 0, y: 0, aim: null, burst: false, bite: false, toggle: false }
 function tick(game, actions = {}, dt = 1 / 60) {
   return step(game, { ...idle, ...actions }, dt, updateSenses);
 }
+
+test('aim mirrors the fish without rolling and keeps bites aligned on either side', () => {
+  const game = createGame();
+  const p = game.player;
+  for (const [dx, dy, side] of [[1, 0, 1], [-1, -1, -1], [0, 1, -1], [-1, 1, -1], [1, -1, 1]]) {
+    const aim = { x: p.x + dx * 39, y: p.y + dy * 39 };
+    game.creatures = [spawn('copepod', aim.x, aim.y)];
+    p.bite = 0;
+    const prior = game.biomass;
+    tick(game, { aim, bite: true });
+    const pose = fishPose(p.angle, p.facing);
+    assert.equal(pose.facing, side);
+    assert.ok(Math.cos(pose.pitch) > 0, 'the dorsal fin must stay above the belly');
+    assert.equal(game.biomass, prior + 1);
+  }
+});
 
 test('light and burst swimming spend more energy than resting', () => {
   const dark = createGame();

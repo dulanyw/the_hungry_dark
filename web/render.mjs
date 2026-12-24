@@ -1,313 +1,243 @@
-import { RULES, between, clamp, distance } from './config.mjs';
+import { RULES, FIELD, between, clamp } from './config.mjs';
 import { visibility } from './senses.mjs';
 import { nearby } from './physics.mjs';
+import { paintAngler, paintCreature } from './fish.mjs';
+import { createOcean, glow, paintReef } from './ocean.mjs';
 
 const TAU = Math.PI * 2;
-const wrap = (value, span) => (value % span + span) % span;
 
-/** Fill a tapered radial light without affecting the surrounding darkness. */
-function glow(ctx, x, y, radius, center, middle = '#00000000') {
-  const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-  gradient.addColorStop(0, center);
-  gradient.addColorStop(.43, middle);
-  gradient.addColorStop(1, '#00000000');
-  ctx.fillStyle = gradient;
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-}
-
-/** Paint drifting particles in screen space at three different parallax depths. */
-function paintSnow(ctx, view, snow, time, dim) {
-  for (const p of snow) {
-    const x = wrap(p.x + time * p.vx - view.x * p.depth, view.width);
-    const y = wrap(p.y + time * p.vy - view.y * p.depth, view.height);
-    ctx.globalAlpha = p.alpha * dim * (.8 + .2 * Math.sin(time + p.x));
-    ctx.fillStyle = p.depth < .6 ? '#6d99ae' : '#9ad7cf';
-    ctx.beginPath();
-    ctx.ellipse(x, y, p.size * 1.18, p.size, -.4, 0, TAU);
-    ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-}
-
-/** Draw irregular vent rock spires. Local light and swimming noise expose their edges. */
-function paintTerrain(ctx, terrain, game, view) {
-  for (const rock of terrain) {
-    if (rock.x < view.x - 230 || rock.x > view.x + view.width + 230 ||
-        rock.y < view.y - 260 || rock.y > view.y + view.height + 260) continue;
-    const lit = game.lightMix * clamp(1 - distance(rock, game.lure) / 235, 0, 1);
-    const disturbed = game.player.noise * clamp(1 - distance(rock, game.player) / 300, 0, 1);
-    if (game.player.light) rock.memory = Math.max(rock.memory, lit);
-    else rock.memory = Math.max(0, rock.memory - view.dt * .32);
-    const reveal = Math.max(lit, disturbed * .48, rock.memory * .45);
-    ctx.save();
-    ctx.translate(rock.x, rock.y);
-    ctx.rotate(rock.tilt);
-    ctx.fillStyle = '#070b16';
-    ctx.strokeStyle = 'rgba(81,119,141,' + (.05 + reveal * .54) + ')';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(-rock.size, rock.size * .67);
-    ctx.lineTo(-rock.size * .52, -rock.size * .42);
-    ctx.lineTo(-rock.size * .28, -rock.size * 1.1);
-    ctx.lineTo(rock.size * .01, -rock.size * 1.25);
-    ctx.lineTo(rock.size * .18, -rock.size * .31);
-    ctx.lineTo(rock.size * .51, -rock.size * .53);
-    ctx.lineTo(rock.size * .85, rock.size * .78);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-}
-
-/** Render a creature in local coordinates; silhouettes share the animated body paths. */
-function body(ctx, c, time, detail) {
-  const flick = Math.sin(time * (c.kind === 'shrimp' ? 13 : 7) + (c.phase ?? 0));
-  ctx.scale(c.size, c.size);
-  ctx.lineWidth = .055;
-  ctx.fillStyle = detail ? c.color : '#7799b3';
-  ctx.strokeStyle = ctx.fillStyle;
-  ctx.beginPath();
-
-  if (c.kind === 'squid') {
-    ctx.moveTo(.67, 0);
-    ctx.bezierCurveTo(.27, -.29, -.02, -.41, -.78, -.19);
-    ctx.quadraticCurveTo(-1.1, 0, -.78, .22);
-    ctx.bezierCurveTo(-.05, .42, .29, .35, .67, 0);
-    ctx.fill();
-    for (let arm = -2; arm <= 2; arm++) {
-      ctx.beginPath();
-      ctx.moveTo(.29, arm * .079);
-      ctx.quadraticCurveTo(.54, arm * .24 + flick * .16, 1.02, arm * .13 + flick * .26);
-      ctx.stroke();
-    }
-    return;
-  }
-  if (c.kind === 'eel') {
-    ctx.moveTo(.84, -.02);
-    ctx.quadraticCurveTo(.55, -.93, -.42, -.43);
-    ctx.bezierCurveTo(-.98, -.27, -1.15, .19, -2.22, flick * .43);
-    ctx.bezierCurveTo(-1.47, .53, -.9, .16, -.47, .39);
-    ctx.quadraticCurveTo(.52, .84, .87, .21);
-    ctx.lineTo(.12, .13);
-    ctx.closePath();
-    ctx.fill();
-  } else if (c.kind === 'shrimp') {
-    ctx.ellipse(-.12, 0, .78, .27, -.34, 0, TAU);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(.41, -.18);
-    ctx.quadraticCurveTo(.93, -.69 + flick * .12, 1.36, -.43);
-    ctx.moveTo(.44, -.09);
-    ctx.quadraticCurveTo(1.07, -.39, 1.41, -.06);
-    ctx.stroke();
-    for (let leg = 0; leg < 4; leg++) {
-      ctx.beginPath();
-      ctx.moveTo(.31 - leg * .25, .11);
-      ctx.lineTo(.4 - leg * .25 + flick * .13, .49);
-      ctx.stroke();
-    }
-  } else {
-    const player = c.kind === 'player';
-    const jaw = player ? c.jaw : 0;
-    ctx.moveTo(.88, -.03);
-    ctx.bezierCurveTo(.63, -.6, -.22, -.73, -.76, -.23);
-    ctx.lineTo(-1.28, -.5 + flick * .24);
-    ctx.quadraticCurveTo(-1.01, .03, -1.29, .45 + flick * .24);
-    ctx.lineTo(-.68, .2);
-    ctx.bezierCurveTo(-.04, .66, .67, .54 + jaw, .9, .16 + jaw);
-    if (player) ctx.lineTo(.24, .1 + jaw * .82);
-    ctx.closePath();
-    ctx.fill();
-    if (c.kind === 'copepod') {
-      ctx.beginPath();
-      ctx.moveTo(.35, -.23);
-      ctx.lineTo(1.19, -.65 + flick * .27);
-      ctx.moveTo(.35, .22);
-      ctx.lineTo(1.15, .65 + flick * .27);
-      ctx.stroke();
-    }
-    if (player) {
-      ctx.fillStyle = '#6d9d9f';
-      ctx.beginPath();
-      ctx.moveTo(-.1, -.08);
-      ctx.quadraticCurveTo(-.59, .15 + flick * .24, -.91, .36);
-      ctx.quadraticCurveTo(-.51, .45, -.1, .14);
-      ctx.fill();
-      ctx.strokeStyle = '#9cc9c7';
-      ctx.beginPath();
-      ctx.moveTo(.26, .09);
-      ctx.lineTo(.8, .02);
-      ctx.moveTo(.28, .17 + jaw * .72);
-      ctx.lineTo(.81, .13 + jaw);
-      ctx.stroke();
-    }
-  }
-
-  if (detail) {
-    ctx.fillStyle = c.kind === 'eel' ? '#f6b872' : '#e0fff0';
-    ctx.beginPath();
-    ctx.arc(.43, -.22, c.kind === 'eel' ? .037 : .055, 0, TAU);
-    ctx.fill();
-    if (c.kind === 'lantern') {
-      for (let i = 0; i < 5; i++) {
-        ctx.beginPath();
-        ctx.arc(.19 - i * .15, .17 - i * .016, .038, 0, TAU);
-        ctx.fill();
-      }
-    }
-  }
-}
-
-/** Draw one local body at its world location and opacity. */
-function silhouette(ctx, c, time, alpha, detail) {
-  if (alpha < .008) return;
+/** Draw two irregular wave crests, fading their ends into the surrounding water. */
+function ripple(ctx, wave, time) {
+  const age = clamp((time - wave.at) / wave.life, 0, 1);
+  const radius = 7 + (wave.reverse ? 1 - age : age) * (39 + wave.strength * 1.85);
+  const opacity = Math.sin(Math.PI * age) * (wave.reverse ? .39 : .25 + wave.strength * .003);
+  const arc = wave.reverse ? Math.PI : 1.3;
   ctx.save();
-  ctx.translate(c.x, c.y);
-  ctx.rotate(c.angle);
-  ctx.globalAlpha = alpha;
-  body(ctx, c, time, detail);
+  ctx.translate(wave.x, wave.y);
+  ctx.rotate(wave.angle);
+  const crest = ctx.createLinearGradient(0, -radius, 0, radius);
+  const hue = wave.reverse ? '#cc98ff' : '#8bddeb';
+  crest.addColorStop(0, hue + '00');
+  crest.addColorStop(.5, hue);
+  crest.addColorStop(1, hue + '00');
+  ctx.strokeStyle = crest;
+  for (let i = 0; i < 2; i++) {
+    ctx.globalAlpha = opacity * (i ? .35 : 1);
+    ctx.lineWidth = wave.strength > 40 ? 1.15 : .65;
+    ctx.beginPath();
+    for (let k = 0; k <= 54; k++) {
+      const angle = arc * (k / 27 - 1);
+      const r = radius + Math.sin(angle * 5 + time * 3) * 1.5 - i * 4;
+      ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
-/** Paint movement histories, pressure arcs and locally illuminated creatures. */
-function paintSenses(ctx, game, visible) {
-  for (const wave of game.waves) {
-    const age = (game.time - wave.at) / wave.life;
-    const radius = 7 + (wave.reverse ? 1 - age : age) * (39 + wave.strength * 1.85);
-    const opacity = Math.sin(Math.PI * clamp(age, 0, 1)) * (wave.reverse ? .28 : .15 + wave.strength * .002);
-    ctx.strokeStyle = 'rgba(130,186,207,' + opacity + ')';
-    ctx.lineWidth = wave.reverse ? 1.7 : 1;
-    ctx.beginPath();
-    ctx.arc(wave.x, wave.y, radius, wave.angle - 1.15, wave.angle + 1.15 + (wave.reverse ? 2.3 : 0));
-    ctx.stroke();
-  }
-  for (const c of visible) {
+/** Paint faint wakes and transition from anonymous outlines to lit anatomy. */
+function paintSenses(ctx, game) {
+  for (const wave of game.waves) ripple(ctx, wave, game.time);
+  for (const c of nearby(game.cells, game.player, 540)) {
     const { light, outline } = visibility(game, c);
+    if (light + outline < .003) continue;
+    ctx.save();
+    ctx.fillStyle = '#699ed0';
     for (const mark of c.trail) {
       const age = game.time - mark.at;
       if (age > 1.18) continue;
-      const alpha = (1 - age / 1.18) * (outline * .56 + light * .17);
-      ctx.save();
-      ctx.translate(mark.x, mark.y);
-      ctx.rotate(mark.angle);
-      ctx.fillStyle = 'rgba(126,177,201,' + alpha + ')';
+      ctx.globalAlpha = (1 - age / 1.18) * (outline * .32 + light * .085);
       ctx.beginPath();
-      ctx.ellipse(0, 0, c.size * .68, c.size * .24, 0, 0, TAU);
+      ctx.ellipse(mark.x, mark.y, c.size * .77, c.size * .21, mark.angle, 0, TAU);
       ctx.fill();
-      ctx.restore();
     }
-    silhouette(ctx, c, game.time, Math.max(outline, clamp(light * 1.65, 0, 1)), light > .15);
-  }
-}
-
-/** Paint the fish, tethered lure and short feeding or damage feedback. */
-function paintPlayer(ctx, game) {
-  const p = game.player;
-  const lure = game.lure;
-  glow(ctx, p.x, p.y, 68, '#253e4b65', '#17233232');
-  if (game.lightMix > .005) {
-    ctx.save();
-    ctx.globalAlpha = game.lightMix;
-    glow(ctx, lure.x, lure.y, RULES.lightRadius, '#71dec069', '#3b9c8d35');
-    glow(ctx, lure.x, lure.y, 26, '#c9ffe394', '#5dffd343');
     ctx.restore();
+    glow(ctx, c.x, c.y, c.size * 1.86, c.color, light * .38);
+    paintCreature(ctx, c, game.time, light, outline);
   }
-
-  silhouette(ctx, { ...p, kind: 'player', color: '#597985', size: 30,
-    jaw: Math.sin(p.bite / RULES.biteDelay * Math.PI) * .47 }, game.time, .94, true);
-  const root = { x: p.x + Math.cos(p.angle - .72) * 20, y: p.y + Math.sin(p.angle - .72) * 20 };
-  ctx.strokeStyle = '#82aa9eb0';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(root.x, root.y);
-  ctx.quadraticCurveTo((root.x + lure.x) * .5 + Math.sin(p.angle) * 24,
-    (root.y + lure.y) * .5 - Math.cos(p.angle) * 24, lure.x, lure.y);
-  ctx.stroke();
-  ctx.fillStyle = p.light ? '#d0ffee' : '#51716f';
-  ctx.beginPath();
-  ctx.arc(lure.x, lure.y, p.light ? 3.9 : 2.1, 0, TAU);
-  ctx.fill();
-  if (game.feed > 0) glow(ctx, p.x + Math.cos(p.angle) * 29, p.y + Math.sin(p.angle) * 29,
-    55 * (1 - game.feed / 1.4), 'rgba(155,245,191,' + game.feed * .46 + ')');
 }
 
-/** Create a responsive high-DPI renderer. Camera coordinates also map pointer input. */
+/** Light the water in multiple falloff bands before painting the player and bulb. */
+function illuminate(ctx, game) {
+  const { player, lure, lightMix, time } = game;
+  const intensity = lightMix * (.94 + .06 * Math.sin(time * 4.5));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, player.x, player.y, 102, '#215a78', .33);
+  glow(ctx, lure.x, lure.y, RULES.lightRadius * 1.15, '#0c796e', intensity * .56);
+  glow(ctx, lure.x, lure.y, RULES.lightRadius * .62, '#25b4ae', intensity * .53);
+  glow(ctx, lure.x, lure.y, 43, '#4cf7df', intensity * .52);
+  ctx.restore();
+}
+
+/** Stream fine bubbles off the body in the direction opposite to actual swimming. */
+function paintWake(ctx, player, time) {
+  if (player.noise < .1) return;
+  ctx.save();
+  ctx.translate(player.x, player.y);
+  ctx.rotate(Math.atan2(player.vy, player.vx));
+  ctx.strokeStyle = '#a5e8ef';
+  ctx.lineWidth = .55;
+  for (let i = 0; i < 33; i++) {
+    const age = (time * 1.55 + i * .38197) % 1;
+    const x = -20 - age * player.noise * 135;
+    const y = (12 + age * 29) * Math.sin(i * 42) + 4 * Math.sin(i + age * 7);
+    ctx.globalAlpha = Math.sin(age * Math.PI) * player.noise * .54;
+    ctx.beginPath();
+    ctx.arc(x, y, .4 + i % 5 * .28, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Tie the bite flash and inward-moving feeding sparks to the mouth. */
+function paintBite(ctx, game) {
+  const p = game.player;
+  if (!p.bite && !game.feed) return;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.angle);
+  const snap = Math.sin(p.bite / RULES.biteDelay * Math.PI);
+  glow(ctx, 37, 0, 32, '#94ebe9', snap * .22);
+  if (game.feed) {
+    const age = game.feed / .7;
+    glow(ctx, 25, 0, 54, '#64ffcb', age * .59);
+    for (let i = 0; i < 22; i++) {
+      const angle = Math.sin(i * 11) * 1.45;
+      const r = (17 + (i * 17 % 42)) * age;
+      const x = Math.cos(angle) * r + 17;
+      const y = Math.sin(angle) * r;
+      ctx.fillStyle = 'rgba(180,255,227,' + age + ')';
+      ctx.fillRect(x, y, 1.4, 1.4);
+    }
+  }
+  ctx.restore();
+}
+
+/** Pulse the lure independently from the perceived light as it fades. */
+function paintBulb(ctx, game) {
+  const { lure, lightMix, time } = game;
+  const pulse = .8 + Math.sin(time * 4) * .14;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, lure.x, lure.y, 19, '#80ffef', .09 + pulse * lightMix);
+  glow(ctx, lure.x, lure.y, 8, '#beffef', .19 + pulse * lightMix);
+  ctx.fillStyle = game.player.light ? '#efffff' : '#73adae';
+  ctx.beginPath();
+  ctx.arc(lure.x, lure.y, 2.25 + 2 * lightMix, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Pass a colossal ribbed silhouette through the inward pressure waves. */
+function apparition(ctx, encounter, age, intensity) {
+  if (intensity <= 0) return;
+  ctx.save();
+  ctx.translate(encounter.x, encounter.y);
+  ctx.rotate(-.52);
+  ctx.translate(0, (age - 4.5) * 54);
+  ctx.globalAlpha = intensity;
+  ctx.fillStyle = '#01030a';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 149, 1100, 0, 0, TAU);
+  ctx.fill();
+  for (let i = -9; i < 10; i++) {
+    const y = i * 60;
+    ctx.beginPath();
+    ctx.moveTo(-114, y);
+    ctx.quadraticCurveTo(-184, y + 12, -219, y + 144);
+    ctx.quadraticCurveTo(-187, y + 62, -113, y + 36);
+    ctx.fill();
+    glow(ctx, -116, y + 14, 17, '#937cca', .3);
+    glow(ctx, -116, y + 14, 4, '#c6adff', .91);
+  }
+  ctx.restore();
+}
+
+/** Darken the periphery and tint it briefly when struck. */
+function vignette(ctx, view, hurt) {
+  const { width, height } = view;
+  ctx.save();
+  ctx.scale(width, height);
+  const shade = ctx.createRadialGradient(.5, .5, .24, .5, .5, .72);
+  shade.addColorStop(0, '#01040b00');
+  shade.addColorStop(1, hurt > 0 ? 'rgba(147,38,39,' + hurt + ')' : '#01030ba6');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, 1, 1);
+  ctx.restore();
+}
+
+/** Compose the active world in simulation units so light and bite distances match input. */
+function paintWorld(ctx, view, game, gardens, dt, intensity) {
+  ctx.save();
+  ctx.scale(view.zoom, view.zoom);
+  ctx.translate(-view.x, -view.y);
+  paintReef(ctx, game, gardens, dt);
+  if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
+  illuminate(ctx, game);
+  paintWake(ctx, game.player, game.time);
+  paintSenses(ctx, game);
+  paintAngler(ctx, game);
+  paintBulb(ctx, game);
+  paintBite(ctx, game);
+  ctx.restore();
+  vignette(ctx, view, game.player.hurt);
+}
+
+/** Follow the player with a short velocity lead. Snap to center on resize and restart. */
+function follow(view, p, amount) {
+  view.x += (p.x - view.width / (2 * view.zoom) + p.vx * .25 - view.x) * amount;
+  view.y += (p.y - view.height / (2 * view.zoom) + p.vy * .25 - view.y) * amount;
+}
+
+/** Own the camera and the reusable drawing resources for this canvas. */
 export function createRenderer(canvas) {
-  const ctx = canvas.getContext('2d');
-  const view = { width: 1, height: 1, x: 0, y: 0, dt: 0 };
-  const snow = Array.from({ length: 470 }, (_, i) => {
-    const depth = [.31, .59, .89][i % 3];
-    return { x: between(0, 2400), y: between(0, 1600), vx: between(-6, 5) * depth,
-      vy: between(3, 12) * depth, depth, alpha: between(.14, .64), size: between(.35, 1.65) * depth };
-  });
-  const terrain = [];
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
+  const ocean = createOcean();
+  const gardens = [];
   let scale = 1;
+  let player;
+
+  /** Recalculate the visible world and match the backing buffer to the screen. */
   function resize() {
     scale = Math.min(window.devicePixelRatio || 1, 2);
     view.width = canvas.clientWidth;
     view.height = canvas.clientHeight;
+    view.zoom = clamp(Math.min(view.width / 805, view.height / 505), 1, 2.4);
     canvas.width = Math.round(view.width * scale);
     canvas.height = Math.round(view.height * scale);
+    if (player) follow(view, player, 1);
   }
   window.addEventListener('resize', resize);
   resize();
 
   return {
     camera: view,
+    /** Place fresh corals and center on the current run. */
     reset(game) {
-      view.x = game.player.x - view.width / 2;
-      view.y = game.player.y - view.height / 2;
-      terrain.length = 0;
-      for (let i = 0; i < 105; i++) {
-        const rock = { x: between(22, game.field.width - 22), y: between(22, game.field.height - 22),
-          size: between(17, 86), tilt: between(-.55, .55), memory: 0 };
-        if (distance(rock, game.player) > 185) terrain.push(rock);
+      player = game.player;
+      follow(view, player, 1);
+      gardens.length = 0;
+      for (let i = 0; i < 110; i++) {
+        gardens.push({ x: between(30, FIELD.width - 30), y: between(30, FIELD.height - 30),
+          rotation: between(-.9, .9), size: between(25, 85), memory: 0 });
       }
     },
-    paint(game, dt, drift) {
-      const p = game.player;
-      const follow = 1 - Math.exp(-8 * dt);
-      view.x += (p.x - view.width / 2 + p.vx * .25 - view.x) * follow;
-      view.y += (p.y - view.height / 2 + p.vy * .25 - view.y) * follow;
-      view.dt = dt;
+    /** Render one frame. Menu drift is independent from simulation time. */
+    paint(game, dt, time, isTitle) {
+      follow(view, game.player, 1 - Math.exp(-8 * dt));
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      ctx.fillStyle = '#03050d';
-      ctx.fillRect(0, 0, view.width, view.height);
-      glow(ctx, view.width * .48, view.height * .48, Math.max(view.width, view.height) * .72,
-        '#112331a8', '#10162a75');
-      glow(ctx, view.width * .8, view.height * .91, Math.max(view.width, view.height) * .56,
-        '#28193154', '#14102b32');
-      const anomalyAge = game.encounter ? game.time - game.encounter.start : Infinity;
-      const anomaly = anomalyAge < 9 ? Math.sin(anomalyAge / 9 * Math.PI) : 0;
-      paintSnow(ctx, view, snow, drift, 1 - anomaly * .9);
-
-      ctx.save();
-      ctx.translate(-view.x, -view.y);
-      ctx.strokeStyle = '#3e516566';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(2, 2, game.field.width - 4, game.field.height - 4);
-      paintTerrain(ctx, terrain, game, view);
-      if (anomaly > 0) {
-        ctx.save();
-        ctx.translate(game.encounter.x, game.encounter.y);
-        ctx.rotate(-.61);
-        ctx.fillStyle = 'rgba(1,2,8,' + anomaly * .82 + ')';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 110, 640, 0, 0, TAU);
-        ctx.fill();
-        ctx.restore();
-      }
-      paintSenses(ctx, game, nearby(game.cells, p, 540));
-      paintPlayer(ctx, game);
-      ctx.restore();
-
-      const vignette = ctx.createRadialGradient(view.width / 2, view.height / 2, Math.min(view.width, view.height) * .27,
-        view.width / 2, view.height / 2, Math.max(view.width, view.height) * .66);
-      vignette.addColorStop(0, '#02030a00');
-      vignette.addColorStop(1, p.hurt > 0 ? 'rgba(89,21,40,' + p.hurt + ')' : '#01020899');
-      ctx.fillStyle = vignette;
-      ctx.fillRect(0, 0, view.width, view.height);
+      const age = game.encounter ? game.time - game.encounter.start : Infinity;
+      const intensity = age < 9 ? Math.sin(age / 9 * Math.PI) : 0;
+      const light = {
+        x: (game.lure.x - view.x) * view.zoom,
+        y: (game.lure.y - view.y) * view.zoom,
+        radius: RULES.lightRadius * view.zoom,
+        power: game.lightMix
+      };
+      ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
+      if (!isTitle) paintWorld(ctx, view, game, gardens, dt, intensity);
     }
   };
 }

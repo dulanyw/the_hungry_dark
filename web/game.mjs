@@ -5,7 +5,7 @@ import { indexCreatures, move, nearby } from './physics.mjs';
 /** Seed a trench with a nearby feeding pocket and a more distant predator. */
 export function createGame() {
   const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0,
-    angle: 0, light: false, energy: RULES.energy, bite: 0, hurt: 0, noise: 0 };
+    angle: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, hurt: 0, noise: 0 };
   const creatures = Object.entries(SPECIES).flatMap(([kind, spec]) =>
     Array.from({ length: spec.count }, () => spawn(kind, between(80, FIELD.width - 80), between(80, FIELD.height - 80))));
   const eel = creatures.find(c => c.kind === 'eel');
@@ -27,6 +27,9 @@ function updatePlayer(game, input, dt) {
   move(p, input.x / magnitude * thrust, input.y / magnitude * thrust, 2.85, dt);
   if (input.aim) p.angle = angleTo(p, input.aim);
   else if (input.x || input.y) p.angle = Math.atan2(input.y, input.x);
+  // Keep the current side through vertical aim to prevent rapid flicker.
+  const horizontal = Math.cos(p.angle);
+  if (Math.abs(horizontal) > .04) p.facing = Math.sign(horizontal);
   if (input.toggle) p.light = !p.light;
 
   const target = { x: p.x + Math.cos(p.angle) * RULES.lureRadius, y: p.y + Math.sin(p.angle) * RULES.lureRadius };

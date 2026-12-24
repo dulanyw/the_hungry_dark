@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('./web/', import.meta.url));
 const port = Number(process.env.HUNGRY_DARK_PORT || 18427);
 const types = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
-  ['.mjs', 'text/javascript; charset=utf-8'], ['.wav', 'audio/wav']
+  ['.mjs', 'text/javascript; charset=utf-8'], ['.wav', 'audio/wav'], ['.png', 'image/png']
 ]);
 
 /** Serve only known static asset types from the public web directory. */

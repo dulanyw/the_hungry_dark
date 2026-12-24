@@ -9,6 +9,7 @@ const renderer = createRenderer(canvas);
 const menu = get('menu');
 const hud = get('hud');
 const play = get('play');
+const guide = get('instructions');
 const pauseButton = get('pause');
 const energy = get('energy');
 const scoreKey = 'the-hungry-dark.high-score';
@@ -34,7 +35,7 @@ function readBest() {
 
 /** Display the best score in the start, pause and end panels. */
 function reflectBest() {
-  get('best').textContent = 'Best score ' + best.toLocaleString();
+  get('best').textContent = best.toLocaleString();
 }
 
 /** Format elapsed simulation time independently of frame rate or time spent paused. */
@@ -47,6 +48,7 @@ function clock(seconds) {
 function updateHud() {
   const units = Math.ceil(game.player.energy);
   energy.value = game.player.energy;
+  get('percent').textContent = units + '%';
   energy.setAttribute('aria-valuetext', units + ' percent');
   energy.classList.toggle('low', units <= 25);
   get('time').textContent = clock(game.time);
@@ -72,7 +74,7 @@ function playGame() {
 function pauseGame() {
   if (mode !== 'playing') return;
   mode = 'paused';
-  showMenu('Paused', 'Resume');
+  showMenu('Dive paused', 'Resume');
 }
 
 /** Store a completed run and show final survival, feeding and score statistics. */
@@ -80,15 +82,20 @@ function endGame() {
   mode = 'ended';
   best = Math.max(best, game.score);
   try { localStorage.setItem(scoreKey, String(best)); } catch { /* Best remains available in memory. */ }
-  showMenu(game.death + ' Survived ' + clock(game.time) + ' · ' + game.biomass + ' biomass · ' + game.score + ' score', 'Descend again');
+  showMenu('Dive ended', 'Descend again');
 }
 
 /** Present the current panel and put keyboard focus on its primary action. */
-function showMenu(message, action) {
+function showMenu(title, action) {
   input.enable(false);
   hud.hidden = true;
-  get('message').textContent = message;
-  play.textContent = action;
+  menu.dataset.mode = mode;
+  menu.querySelector('h1').hidden = true;
+  get('state').hidden = false;
+  get('state').textContent = title;
+  get('message').hidden = false;
+  get('message').textContent = [game.death, clock(game.time), game.biomass + ' biomass', game.score + ' score'].filter(Boolean).join(' · ');
+  play.querySelector('span').textContent = action;
   reflectBest();
   menu.hidden = false;
   play.focus({ preventScroll: true });
@@ -104,15 +111,15 @@ function frame(timestamp) {
     updateHud();
     if (game.death) endGame();
   }
-  renderer.paint(game, mode === 'paused' ? 0 : dt, drift);
+  renderer.paint(game, mode === 'paused' ? 0 : dt, drift, mode === 'title');
   requestAnimationFrame(frame);
 }
 
 play.addEventListener('click', playGame);
+get('guide').addEventListener('click', () => guide.showModal());
 pauseButton.addEventListener('click', pauseGame);
 window.addEventListener('blur', pauseGame);
 window.addEventListener('keydown', event => {
-  if (mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
+  if (!guide.open && mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
 });
-canvas.tabIndex = -1;
 requestAnimationFrame(frame);
