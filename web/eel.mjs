@@ -1,0 +1,103 @@
+import { EEL, angleTo, between, clamp, distance } from './config.mjs';
+import { move } from './physics.mjs';
+
+/** Start a fresh orbit with independent timers for the first warning and the attack. */
+export function beginStalk(eel, time) {
+  eel.state = 'stalk';
+  eel.orbit = Math.random() < .5 ? -1 : 1;
+  eel.exposure = 0;
+  eel.threshold = between(EEL.exposureMin, EEL.exposureMax);
+  eel.cueAt = -Infinity;
+  eel.nextCue = time + between(1.6, 2.7);
+}
+
+/** Curve away from trench walls instead of trying to circle through stone. */
+function turnFromWall(eel, field, dx, dy) {
+  const inwardX = Number(eel.x < 95) - Number(eel.x > field.width - 95);
+  const inwardY = Number(eel.y < 95) - Number(eel.y > field.height - 95);
+  const tangent = dx * inwardY - dy * inwardX;
+  if (inwardX || inwardY) eel.orbit = Math.sign(tangent) || eel.orbit;
+}
+
+/** Follow the swimmer's wake while correcting distance independently of lateral motion. */
+function circle(eel, game, dt, radius) {
+  const p = game.player;
+  const bearing = angleTo(p, eel);
+  const dx = Math.cos(bearing);
+  const dy = Math.sin(bearing);
+  turnFromWall(eel, game.field, dx, dy);
+  const radial = clamp((radius - distance(eel, p)) * 2.7, -166, 180);
+  const sideways = eel.orbit * eel.speed * (.82 + .26 * Math.sin(game.time + eel.phase));
+  const blend = 1 - Math.exp(-7 * dt);
+  eel.vx += (.86 * p.vx + dx * radial - dy * sideways - eel.vx) * blend;
+  eel.vy += (.86 * p.vy + dy * radial + dx * sideways - eel.vy) * blend;
+  move(eel, 0, 0, 0, dt);
+  eel.angle = angleTo(eel, p);
+}
+
+/** Give the eel occasional audible near passes. Light and bursts spend its patience faster. */
+function stalk(eel, game, dt) {
+  const { time, player } = game;
+  if (time >= eel.nextCue) {
+    eel.cueAt = time;
+    eel.nextCue = time + between(3.4, 5.6);
+  }
+  const pass = Math.sin(Math.PI * clamp((time - eel.cueAt) / EEL.cueLength, 0, 1));
+  const radius = EEL.stalkRadius + (EEL.litRadius - EEL.stalkRadius) * game.lightMix;
+  circle(eel, game, dt, radius - 23 * pass);
+  eel.exposure += dt * (1 + 2.7 * Number(player.light) + 2.1 * player.noise ** 2);
+  if (eel.exposure >= eel.threshold && distance(eel, player) < EEL.stalkRadius + 55) {
+    eel.state = 'windup';
+    eel.stateUntil = time + EEL.windup;
+  }
+}
+
+/** Brake, line up, then freeze the attack bearing for the last half of the warning. */
+function windup(eel, game, dt) {
+  const remaining = eel.stateUntil - game.time;
+  if (remaining > EEL.windup * .5) {
+    eel.angle = angleTo(eel, game.player);
+    eel.runLength = distance(eel, game.player) + 145;
+  }
+  move(eel, 0, 0, 9, dt);
+  if (remaining <= 0) {
+    eel.state = 'hunt';
+    eel.vx = Math.cos(eel.angle) * EEL.rushSpeed;
+    eel.vy = Math.sin(eel.angle) * EEL.rushSpeed;
+    eel.stateUntil = game.time + eel.runLength / EEL.rushSpeed;
+  }
+}
+
+/** A committed pass can land one bite. Momentum carries misses past the player. */
+function strike(eel, game, dt) {
+  const p = game.player;
+  move(eel, 0, 0, 0, dt);
+  if (distance(eel, p) < EEL.biteRadius) {
+    p.energy -= EEL.damage;
+    p.hurt = .55;
+    p.vx += Math.cos(eel.angle) * 240;
+    p.vy += Math.sin(eel.angle) * 240;
+  } else if (game.time < eel.stateUntil) {
+    return;
+  }
+  eel.state = 'recover';
+  eel.stateUntil = game.time + EEL.recovery;
+}
+
+/** Glide out of the light before resuming pursuit from the other side. */
+function withdraw(eel, game, dt) {
+  const elapsed = game.time - eel.stateUntil + EEL.recovery;
+  if (elapsed < EEL.glide) move(eel, 0, 0, .85, dt);
+  else circle(eel, game, dt, EEL.stalkRadius + 45);
+  if (game.time >= eel.stateUntil) beginStalk(eel, game.time);
+}
+
+/** Advance one predator phase per simulation step without timers tied to wall time. */
+export function updateEel(eel, game, dt) {
+  switch (eel.state) {
+    case 'stalk': return stalk(eel, game, dt);
+    case 'windup': return windup(eel, game, dt);
+    case 'hunt': return strike(eel, game, dt);
+    case 'recover': return withdraw(eel, game, dt);
+  }
+}

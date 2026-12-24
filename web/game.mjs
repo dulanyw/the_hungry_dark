@@ -1,4 +1,4 @@
-import { FIELD, RULES, SPECIES, angleTo, between, clamp, distance } from './config.mjs';
+import { EEL, FIELD, RULES, SPECIES, angleTo, between, clamp, distance } from './config.mjs';
 import { spawn, updateCreature } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
 
@@ -9,7 +9,10 @@ export function createGame() {
   const creatures = Object.entries(SPECIES).flatMap(([kind, spec]) =>
     Array.from({ length: spec.count }, () => spawn(kind, between(80, FIELD.width - 80), between(80, FIELD.height - 80))));
   const eel = creatures.find(c => c.kind === 'eel');
-  Object.assign(eel, { x: player.x + 620, y: player.y - 110 });
+  const bearing = between(-.62, .62) + (Math.random() < .5 ? Math.PI : 0);
+  eel.x = player.x + Math.cos(bearing) * EEL.stalkRadius;
+  eel.y = player.y + Math.sin(bearing) * EEL.stalkRadius;
+  eel.angle = angleTo(eel, player);
   for (const [i, kind] of ['copepod', 'lantern', 'shrimp', 'squid', 'copepod', 'lantern'].entries()) {
     const angle = i * Math.PI / 3 + .12;
     creatures.push(spawn(kind, player.x + Math.cos(angle) * (96 + i * 14), player.y + Math.sin(angle) * (96 + i * 14)));

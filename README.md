@@ -14,7 +14,9 @@ Bite when prey come close to the fish's mouth. The light reaches beyond the bite
 
 ## Listen
 
-Sound starts when you descend. A deep growl pans toward an approaching eel, even beyond the screen. Faster pressure pulses signal a closing threat. Look for ripples moving in from that edge if you play muted. Press M or use the speaker button to toggle sound. Your browser remembers the setting.
+Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the cry rises and the ripples turn amber, burst sideways. The eel commits to a straight lunge and retreats after one pass.
+
+Press M or use the speaker button to toggle sound. Your browser remembers the setting.
 
 The Web Audio API synthesizes the water, creature calls and action sounds locally.
 

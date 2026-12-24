@@ -1,7 +1,7 @@
 import { RULES, FIELD, between, clamp } from './config.mjs';
 import { visibility } from './senses.mjs';
 import { nearby } from './physics.mjs';
-import { paintAngler, paintCreature } from './fish.mjs';
+import { loadGulper, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintReef } from './ocean.mjs';
 
 const TAU = Math.PI * 2;
@@ -16,7 +16,7 @@ function ripple(ctx, wave, time) {
   ctx.translate(wave.x, wave.y);
   ctx.rotate(wave.angle);
   const crest = ctx.createLinearGradient(0, -radius, 0, radius);
-  const hue = wave.reverse ? '#cc98ff' : '#8bddeb';
+  const hue = wave.hunting ? '#ffc19b' : wave.reverse ? '#cc98ff' : '#8bddeb';
   crest.addColorStop(0, hue + '00');
   crest.addColorStop(.5, hue);
   crest.addColorStop(1, hue + '00');
@@ -24,7 +24,7 @@ function ripple(ctx, wave, time) {
   const strengthScale = ctx.globalAlpha;
   for (let i = 0; i < 2; i++) {
     ctx.globalAlpha = strengthScale * opacity * (i ? .35 : 1);
-    ctx.lineWidth = wave.strength > 40 ? 1.15 : .65;
+    ctx.lineWidth = wave.hunting ? 1.65 : wave.strength > 40 ? 1.15 : .65;
     ctx.beginPath();
     for (let k = 0; k <= 54; k++) {
       const angle = arc * (k / 27 - 1);
@@ -36,10 +36,10 @@ function ripple(ctx, wave, time) {
   ctx.restore();
 }
 
-/** Let an offscreen pressure front travel into view along the eel's bearing. */
-function offshoreWave(ctx, game, view) {
+/** Draw the auditory pulse at the eel or at the nearest visible point on its bearing. */
+function predatorWave(ctx, game, view) {
   if (!game.threat) return;
-  const { dx, dy, gap, at, period, strength } = game.threat;
+  const { dx, dy, gap, at, period, strength, hunting } = game.threat;
   const p = game.player;
   const width = view.width / view.zoom;
   const height = view.height / view.zoom;
@@ -48,20 +48,18 @@ function offshoreWave(ctx, game, view) {
   const toX = dx ? (edgeX - p.x) / dx : Infinity;
   const toY = dy ? (edgeY - p.y) / dy : Infinity;
   const edge = Math.min(toX, toY);
-  if (gap <= edge) return;
   ctx.save();
-  ctx.globalAlpha = clamp((gap - edge) / 35, 0, 1) * strength;
-  const reach = edge + 6;
+  ctx.globalAlpha = Math.min(1, strength * 1.32);
+  const reach = Math.min(gap, edge + 6);
   ripple(ctx, {
     x: p.x + dx * reach, y: p.y + dy * reach, angle: Math.atan2(-dy, -dx),
-    strength: 74, at, life: period, reverse: false
+    strength: 74, at, life: period, hunting
   }, game.time);
   ctx.restore();
 }
 
 /** Paint faint wakes and transition from anonymous outlines to lit anatomy. */
-function paintSenses(ctx, game, view) {
-  offshoreWave(ctx, game, view);
+function paintSenses(ctx, game, view, gulper) {
   for (const wave of game.waves) ripple(ctx, wave, game.time);
   for (const c of nearby(game.cells, game.player, 540)) {
     const { light, outline } = visibility(game, c);
@@ -77,9 +75,10 @@ function paintSenses(ctx, game, view) {
       ctx.fill();
     }
     ctx.restore();
-    glow(ctx, c.x, c.y, c.size * 1.86, c.color, light * .38);
-    paintCreature(ctx, c, game.time, light, outline);
+    if (c.kind !== 'eel') glow(ctx, c.x, c.y, c.size * 1.86, c.color, light * .38);
+    paintCreature(ctx, c, game.time, light, outline, gulper);
   }
+  predatorWave(ctx, game, view);
 }
 
 /** Light the water in multiple falloff bands before painting the player and bulb. */
@@ -88,7 +87,7 @@ function illuminate(ctx, game) {
   const intensity = lightMix * (.94 + .06 * Math.sin(time * 4.5));
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, player.x, player.y, 102, '#215a78', .33);
+  glow(ctx, player.x, player.y, 88, '#215a78', .21);
   glow(ctx, lure.x, lure.y, RULES.lightRadius * 1.15, '#0c796e', intensity * .56);
   glow(ctx, lure.x, lure.y, RULES.lightRadius * .62, '#25b4ae', intensity * .53);
   glow(ctx, lure.x, lure.y, 43, '#4cf7df', intensity * .52);
@@ -186,14 +185,14 @@ function vignette(ctx, view, hurt) {
   ctx.scale(width, height);
   const shade = ctx.createRadialGradient(.5, .5, .24, .5, .5, .72);
   shade.addColorStop(0, '#01040b00');
-  shade.addColorStop(1, hurt > 0 ? 'rgba(147,38,39,' + hurt + ')' : '#01030ba6');
+  shade.addColorStop(1, hurt > 0 ? 'rgba(147,38,39,' + hurt + ')' : '#010208db');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 1, 1);
   ctx.restore();
 }
 
 /** Compose the active world in simulation units so light and bite distances match input. */
-function paintWorld(ctx, view, game, gardens, dt, intensity) {
+function paintWorld(ctx, view, game, gardens, gulper, dt, intensity) {
   ctx.save();
   ctx.scale(view.zoom, view.zoom);
   ctx.translate(-view.x, -view.y);
@@ -201,7 +200,7 @@ function paintWorld(ctx, view, game, gardens, dt, intensity) {
   if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
   illuminate(ctx, game);
   paintWake(ctx, game.player, game.time);
-  paintSenses(ctx, game, view);
+  paintSenses(ctx, game, view, gulper);
   paintAngler(ctx, game);
   paintBulb(ctx, game);
   paintBite(ctx, game);
@@ -220,6 +219,7 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
   const ocean = createOcean();
+  const gulper = loadGulper();
   const gardens = [];
   let scale = 1;
   let player;
@@ -262,7 +262,7 @@ export function createRenderer(canvas) {
         power: game.lightMix
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
-      if (!isTitle) paintWorld(ctx, view, game, gardens, dt, intensity);
+      if (!isTitle) paintWorld(ctx, view, game, gardens, gulper, dt, intensity);
     }
   };
 }

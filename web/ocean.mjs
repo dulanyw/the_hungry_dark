@@ -96,7 +96,7 @@ function shafts(ctx, w, h, time) {
     const reach = h * (.45 + .17 * Math.sin(time * .27 + i));
     const width = w * (.03 + .02 * Math.cos(i * 3));
     const beam = ctx.createLinearGradient(0, 0, 0, reach);
-    beam.addColorStop(0, '#4cb1c70c');
+    beam.addColorStop(0, '#4cb1c706');
     beam.addColorStop(1, '#42729700');
     ctx.fillStyle = beam;
     ctx.beginPath();
@@ -116,7 +116,7 @@ function canyon(ctx, view, image, time) {
   const depth = (view.y + height / (2 * zoom)) / FIELD.height;
   const w = Math.max(width * 1.13, height * 1.42);
   const h = Math.max(height * 1.14, w * .54);
-  ctx.globalAlpha = .72 - .32 * depth;
+  ctx.globalAlpha = .45 - .25 * depth;
   if (image.naturalWidth) ctx.drawImage(image, (width - w) * across, (height - h) * depth, w, h);
   ctx.globalAlpha = 1;
   shafts(ctx, width, height, time);
@@ -164,7 +164,7 @@ export function paintReef(ctx, game, gardens, dt) {
     ctx.save();
     ctx.translate(g.x, g.y);
     ctx.rotate(g.rotation);
-    ctx.globalAlpha = Math.min(1, .18 * (1 - gap / 550) + g.memory * .65 + noise * .33);
+    ctx.globalAlpha = Math.min(1, .09 * (1 - gap / 550) + g.memory * .65 + noise * .23);
     ctx.beginPath();
     ctx.moveTo(-7, 1);
     ctx.quadraticCurveTo(-14, 23, -36, 34);
@@ -202,14 +202,14 @@ export function createOcean() {
   return {
     /** Paint the cover or the playfield in screen pixels. */
     paint(ctx, view, time, isTitle, light, dim) {
-      ctx.fillStyle = '#010610';
+      ctx.fillStyle = isTitle ? '#010610' : '#01030a';
       ctx.fillRect(0, 0, view.width, view.height);
       if (isTitle) {
         const bulb = cover(ctx, view, title, time);
         scatter(ctx, view, snow, time, bulb, .69);
       } else {
         canyon(ctx, view, trench, time);
-        scatter(ctx, view, snow, time, light, dim);
+        scatter(ctx, view, snow, time, light, dim * .7);
       }
     }
   };

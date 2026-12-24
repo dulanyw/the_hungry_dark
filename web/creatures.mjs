@@ -1,15 +1,19 @@
 import { SPECIES, angleTo, between, distance } from './config.mjs';
 import { move } from './physics.mjs';
+import { beginStalk, updateEel } from './eel.mjs';
 
 /** Create one creature with independent movement and perception history. */
 export function spawn(kind, x, y) {
-  return { kind, ...SPECIES[kind], x, y, vx: 0, vy: 0, angle: between(-Math.PI, Math.PI),
+  const body = { kind, ...SPECIES[kind], x, y, vx: 0, vy: 0, angle: between(-Math.PI, Math.PI),
     phase: between(0, 12), memory: 0, trail: [], nextTrail: 0, nextWave: between(.2, 2),
-    state: 'wander', stateUntil: 0, strike: 0 };
+    state: 'wander' };
+  if (kind === 'eel') beginStalk(body, 0);
+  return body;
 }
 
 /** Change behavioural state from sensory inputs, then swim for one step. */
 export function updateCreature(c, game, dt) {
+  if (c.kind === 'eel') return updateEel(c, game, dt);
   const p = game.player;
   const gap = distance(c, p);
   const lureGap = distance(c, game.lure);
@@ -19,23 +23,7 @@ export function updateCreature(c, game, dt) {
   const flee = angleTo(p, c);
   const lure = angleTo(c, game.lure);
 
-  if (c.kind === 'eel') {
-    const alert = (p.light && lureGap < 405) || (p.noise > .36 && gap < 255) || gap < 75;
-    if (alert) c.stateUntil = game.time + 3.7;
-    c.state = c.stateUntil > game.time ? 'hunt' : 'stalk';
-    if (c.state === 'hunt') {
-      heading = angleTo(c, p);
-      speed *= 2.15;
-    } else if (gap > 640) heading = angleTo(c, p) + Math.sin(t * .45) * .85;
-    if (gap < 36 && game.time >= c.strike) {
-      c.strike = game.time + 1.12;
-      p.energy -= 32;
-      p.hurt = .55;
-      const escape = angleTo(c, p);
-      p.vx += Math.cos(escape) * 240;
-      p.vy += Math.sin(escape) * 240;
-    }
-  } else if (c.kind === 'shrimp' && gap < 85 && (p.noise > .21 || p.bite > .22)) {
+  if (c.kind === 'shrimp' && gap < 85 && (p.noise > .21 || p.bite > .22)) {
     c.state = 'flee';
     heading = flee + Math.sin(t * 11) * .57;
     speed *= 2.6;
