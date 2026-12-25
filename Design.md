@@ -31,6 +31,7 @@ A single energy bar governs the player's survival and abilities.
 - Successfully consuming prey replenishes energy.
 - Larger or rarer prey provide greater energy restoration.
 - Complete energy depletion results in death.
+- A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws before a fade to black and a sudden red Game Over title with a sound cue.
 
 Remaining stationary with the lure extinguished is the most energy-efficient state.
 
@@ -39,7 +40,7 @@ Energy effectively acts as both a survival resource and a currency for acquiring
 ## 4. Player Mechanics
 
 - Forward swimming toward the mouse in a 2D environment. Cursor distance controls speed.
-- Smooth acceleration, momentum, and deceleration to simulate underwater movement.
+- Ease into turns and slow down for reversals. The tail, fins and lure trail the changing heading.
 - Toggleable bioluminescent lure.
 - Localized illumination surrounding the lure.
 - Directional bite attack with limited range.

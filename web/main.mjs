@@ -4,6 +4,7 @@ import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
 import { DIFFICULTY, difficultyKey } from './config.mjs';
+import { advanceCapture } from './capture.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -82,7 +83,7 @@ function toggleSound() {
   try { localStorage.setItem(soundKey, soundEnabled ? 'on' : 'off'); } catch { /* Session only. */ }
   reflectSound();
   if (!soundEnabled) audio.silence('muted');
-  if (mode !== 'playing') return;
+  if (mode !== 'playing' && mode !== 'caught') return;
   if (soundEnabled) audio.start(game);
   canvas.focus({ preventScroll: true });
 }
@@ -143,20 +144,31 @@ function pauseGame() {
   showMenu('Dive paused', 'Resume');
 }
 
-/** Store a completed run and show final survival, feeding and score statistics. */
-function endGame() {
-  mode = 'ended';
-  audio.silence(mode);
+/** Bank the score on the fatal frame. A capture takes over the view before the menu appears. */
+function finishDive() {
   best = Math.max(best, game.score);
   try { localStorage.setItem(scoreKey, String(best)); } catch { /* Best remains available in memory. */ }
-  showMenu('Dive ended', 'Descend again');
+  if (!game.capture) return endGame();
+  mode = 'caught';
+  input.enable(false);
+  hud.hidden = true;
+  canvas.classList.add('caught');
+}
+
+/** Slam the heading and sting on the same frame. Starvation retains the quiet ending. */
+function endGame() {
+  mode = 'ended';
+  canvas.classList.remove('caught');
+  if (game.capture && soundEnabled && document.hasFocus()) audio.gameOver(game);
+  else audio.silence(mode);
+  showMenu(game.capture ? 'Game Over' : 'Dive ended', 'Descend again');
 }
 
 /** Present the current panel and put keyboard focus on its primary action. */
 function showMenu(title, action) {
   input.enable(false);
   hud.hidden = true;
-  menu.dataset.mode = mode;
+  menu.dataset.mode = game.capture ? 'devoured' : mode;
   menu.querySelector('h1').hidden = true;
   get('state').hidden = false;
   get('state').textContent = title;
@@ -165,7 +177,7 @@ function showMenu(title, action) {
   play.querySelector('span').textContent = action;
   reflectBest();
   menu.hidden = false;
-  play.focus({ preventScroll: true });
+  (game.capture ? get('state') : play).focus({ preventScroll: true });
 }
 
 /** Simulate active runs and paint the current view using a bounded frame delta. */
@@ -177,7 +189,11 @@ function frame(timestamp) {
     step(game, input.read(renderer.camera), dt, updateSenses, renderer.camera);
     if (soundEnabled) audio.update(game);
     updateHud();
-    if (game.death) endGame();
+    if (game.death) finishDive();
+  } else if (mode === 'caught') {
+    const done = advanceCapture(game.capture, dt);
+    if (soundEnabled) audio.update(game);
+    if (done) endGame();
   }
   renderer.paint(game, drift, mode === 'title');
   requestAnimationFrame(frame);
@@ -190,7 +206,10 @@ get('settings').addEventListener('click', openSettings);
 get('cancel').addEventListener('click', () => settings.close());
 levels.addEventListener('submit', saveDifficulty);
 pauseButton.addEventListener('click', pauseGame);
-window.addEventListener('blur', pauseGame);
+window.addEventListener('blur', () => {
+  if (game.capture) audio.silence('blur');
+  else pauseGame();
+});
 window.addEventListener('keydown', event => {
   if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleSound();
   if (!guide.open && !settings.open && mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();

@@ -81,22 +81,20 @@ function windup(eel, game, dt) {
   }
 }
 
-/** A committed pass can land one bite. Momentum carries misses past the player. */
+/** Freeze a fatal contact at the lip. Only a miss continues past the player. */
 function strike(eel, game, dt) {
   const p = game.player;
   // A committed eel can cross the player boundary, even during a corner dodge.
   eel.x += eel.vx * dt;
   eel.y += eel.vy * dt;
   if (distance(eel, p) < EEL.biteRadius) {
-    p.energy -= EEL.damage;
-    p.hurt = .55;
-    p.kickX = Math.cos(eel.angle) * 240;
-    p.kickY = Math.sin(eel.angle) * 240;
-    p.vx += p.kickX;
-    p.vy += p.kickY;
-  } else if (game.time < eel.stateUntil) {
+    p.energy = 0;
+    eel.state = 'caught';
+    eel.snapAt = game.time;
+    game.capture = { eel, age: 0 };
     return;
   }
+  if (game.time < eel.stateUntil) return;
   eel.state = 'recover';
   eel.snapAt = game.time;
   eel.exitExposure = Math.max(.62, game.lightMix, .88 - distance(eel, p) / 485);

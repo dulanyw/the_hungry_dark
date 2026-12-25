@@ -2,7 +2,7 @@ import { RULES } from './config.mjs';
 import { glow } from './ocean.mjs';
 import { fishPose } from './swim.mjs';
 import { loadAngler, paintRig } from './angler.mjs';
-import { loadGulper, paintGulper } from './gulper.mjs';
+import { gape, loadGulper, paintGulper } from './gulper.mjs';
 export { fishPose };
 
 const TAU = 2 * Math.PI;
@@ -165,9 +165,9 @@ function fallbackAngler(ctx, game) {
 }
 
 /** Retain a readable lunging silhouette during loading or an asset failure. */
-function eelSilhouette(ctx, time, hunting) {
+function eelSilhouette(ctx, time, open) {
   const wave = Math.sin(time * 4) * 22;
-  const mouth = hunting ? 28 : 13;
+  const mouth = 8 + 20 * open;
   const body = skin(ctx, 31, '#b3cbe4', '#553953', '#120d22');
   trace(ctx, `M46 -12 Q20 -42 -29 -16 C-90 16 -135 ${wave - 48} -230 ${-wave}
     C-137 ${wave - 26} -70 38 -25 23 Q27 53 48 ${mouth} L-3 3Z`, body, '#bf8296');
@@ -279,7 +279,7 @@ export function paintCreature(ctx, c, time, light, outline, art) {
   ctx.rotate(pitch);
   if (c.kind === 'eel' && !art.gulper.layer) {
     ctx.globalAlpha = Math.max(light, outline);
-    eelSilhouette(ctx, time, c.state === 'hunt' || c.state === 'windup');
+    eelSilhouette(ctx, time, gape(c, time));
   } else if (c.kind === 'eel') paintGulper(ctx, art.gulper, c, time, light, outline);
   else paintPrey(ctx, c, time, light, outline, art);
   ctx.restore();

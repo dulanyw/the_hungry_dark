@@ -1,5 +1,6 @@
 import { EEL, clamp } from './config.mjs';
 import { glow } from './ocean.mjs';
+import { closure } from './capture.mjs';
 
 // Landmarks in the original 2172 x 724 artwork. The collision center stays inside the jaws.
 const SCALE = EEL.width / 2172;
@@ -23,6 +24,7 @@ export function gape(eel, time) {
     return rest + (1 - rest) * smooth(progress / .95);
   }
   if (eel.state === 'hunt') return 1;
+  if (eel.state === 'caught') return 1 - closure(time - eel.snapAt);
   if (eel.state === 'recover') {
     const age = time - eel.snapAt;
     return 1 - smooth(age / .18) + rest * smooth((age - .18) / .55);
@@ -143,7 +145,7 @@ function falloff(ctx, strength) {
 /** Assemble in source coordinates, then rock the complete skull upward as it opens. */
 export function paintGulper(ctx, art, eel, time, light, outline) {
   const open = gape(eel, time);
-  const pass = eel.state === 'hunt' || eel.state === 'recover';
+  const pass = eel.state === 'hunt' || eel.state === 'recover' || eel.state === 'caught';
   const layer = art.layer.getContext('2d');
   layer.save();
   layer.clearRect(0, 0, art.layer.width, art.layer.height);
@@ -159,7 +161,7 @@ export function paintGulper(ctx, art, eel, time, light, outline) {
   const eyeX = (1786 - MOUTH.x) * SCALE;
   const eyeY = (85 - MOUTH.y) * SCALE;
   ctx.globalAlpha = Math.max(light, outline);
-  ctx.rotate(.16 * (1 - open));
+  ctx.rotate(EEL.headTilt * (1 - open));
   glow(ctx, -28, 0, 146, '#541630', .43 * light);
   glow(ctx, 22, -40, 116, '#4a90a1', light * .23);
   ctx.drawImage(art.layer, (BUFFER.x - MOUTH.x) * SCALE, (BUFFER.y - MOUTH.y) * SCALE,

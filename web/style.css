@@ -170,6 +170,58 @@ progress::-moz-progress-bar { background: currentColor }
 #sound { position: fixed; right: clamp(.75rem, 2.35vw, 3rem); bottom: clamp(.75rem, 2.35vw, 3rem); background-color: #0108129c }
 #sound[aria-pressed=true] .silent, #sound[aria-pressed=false] .audible { display: none }
 #sound:disabled { opacity: .55; cursor: default }
+canvas.caught { cursor: none }
+canvas.caught ~ #sound:not(:hover, :focus-visible) { opacity: 0 }
+main[data-mode=devoured] {
+  background: radial-gradient(ellipse at 50% 41%, #36030780, #080103 42%, #000 74%);
+  backdrop-filter: none;
+  overflow-x: hidden;
+}
+main[data-mode=devoured] .panel { width: 100%; padding: 1.25rem .5rem }
+[data-mode=devoured] #state {
+  font-size: min(13.6vw, 21vh);
+  font-weight: 700;
+  letter-spacing: .018em;
+  white-space: nowrap;
+  color: #f52625;
+  background: linear-gradient(#ff5750, #e20d10 52%, #850107 96%);
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 .14em #ac000579);
+  outline: none;
+  animation: slam .64s both;
+}
+@keyframes slam {
+  0% { transform: scale(2.6); filter: blur(9px) brightness(2) }
+  14% { transform: scale(.94) translateY(4px); filter: blur(0) brightness(1.7) }
+  22% { transform: scale(1.04) translate(-3px, -4px) }
+  31% { transform: scale(.99) translate(2px, 2px) }
+  43% { transform: translate(-1px, -1px) }
+  100% { transform: none }
+}
+[data-mode=devoured] .panel > :not(#state) { animation: surface .74s .65s both }
+@keyframes surface {
+  from { visibility: hidden; opacity: 0 }
+  to { visibility: visible; opacity: 1 }
+}
+[data-mode=devoured] #message { color: #e9c2bc; letter-spacing: .045em }
+[data-mode=devoured] #play {
+  width: min(86vw, 18rem);
+  background: linear-gradient(100deg, #170204, #560608, #170204);
+  border-color: #d74c49; color: #ffe6df;
+  box-shadow: 0 0 24px #ef19162b;
+}
+[data-mode=devoured] #play:hover { background: #7f0c11 }
+[data-mode=devoured] #play::before, [data-mode=devoured] #play::after {
+  background: #ffc4af; box-shadow: 0 0 10px #ff2615;
+}
+[data-mode=devoured] :is(button, #play svg, .record, .record b, .record svg) { color: #d9afaa }
+[data-mode=devoured] .record::before, [data-mode=devoured] .record::after {
+  background: linear-gradient(to right, transparent, #cb524d);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-mode=devoured] #state { animation: none }
+}
 @media (max-aspect-ratio: 1/1) {
   main[data-mode=title] { align-items: end; background: linear-gradient(transparent 33%,#000713a3 54%,#010611fa 89%) }
   .panel { --size: min(14vw, 8vh); width: 100%; margin: 0; padding-bottom: 5vh }

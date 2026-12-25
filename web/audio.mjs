@@ -1,4 +1,4 @@
-import { RULES, clamp, distance } from './config.mjs';
+import { CAPTURE, RULES, clamp, distance } from './config.mjs';
 import { createVoices } from './voices.mjs';
 
 /** Insert a gain stage before a destination and return its input. */
@@ -59,6 +59,7 @@ export function createMix(context, voices, game) {
   let lastPrey = -1;
   let hunting = Boolean(game.threat?.hunting);
   let lastState = readActions(game);
+  let crunched = game.capture?.age >= CAPTURE.crunchAt;
 
   /** Start one finite source and keep it stoppable until the last sample plays. */
   function trigger(name, destination, rate) {
@@ -141,18 +142,32 @@ export function createMix(context, voices, game) {
     }
     if (next.bite > lastState.bite) play('bite', .31, Math.cos(game.player.angle) * .32);
     if (next.biomass > lastState.biomass) play('feed', .48, 0);
-    if (next.hurt > lastState.hurt) play('impact', .6, (game.threat?.dx ?? 0) * .7);
     lastState = next;
+  }
+
+  /** Pull the water out of the mix and leave a moment of silence after the jaw crack. */
+  function captureSound(capture, now) {
+    water.volume.setTargetAtTime(0, now, .09);
+    eel.volume.setTargetAtTime(0, now, .12);
+    if (!crunched && capture.age >= CAPTURE.crunchAt) {
+      play('crunch', .75, 0);
+      crunched = true;
+    }
   }
 
   return {
     /** Apply smooth control changes at most once per simulation frame. */
     update(game) {
       const now = context.currentTime;
+      if (game.capture) return captureSound(game.capture, now);
       currents(game, now);
       predator(game.threat, now);
       creatures(game);
       actions(game);
+    },
+    /** One center-channel hit through the same limiter as the rest of the dive. */
+    sting() {
+      play('sting', .76, 0);
     },
     /** Fade the entire graph, including delay tails, without a discontinuity. */
     fade(volume, seconds) {
@@ -171,7 +186,7 @@ export function createMix(context, voices, game) {
 
 /** Copy only the game values whose transitions trigger player sound effects. */
 function readActions({ player, biomass }) {
-  return { bite: player.bite, light: player.light, hurt: player.hurt, biomass };
+  return { bite: player.bite, light: player.light, biomass };
 }
 
 /** Open Web Audio from the first user gesture and isolate context failures from gameplay. */
@@ -216,6 +231,13 @@ export function createAudio(onUnavailable) {
     /** Drive the mix only while its run is active. */
     update(game) {
       if (mix && game === currentGame) mix.update(game);
+    },
+    /** Let the sting decay naturally. Restart, mute and blur can still interrupt it. */
+    gameOver(game) {
+      if (!mix || game !== currentGame) return;
+      mix.sting();
+      clearTimeout(suspendTimer);
+      suspendTimer = setTimeout(() => context.suspend().catch(unavailable), 3000);
     },
     /** Suspend after fading. Discard stale events when unmuting a moving world. */
     silence(reason) {

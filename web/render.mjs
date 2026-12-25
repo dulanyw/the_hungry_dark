@@ -1,4 +1,5 @@
-import { RULES, clamp } from './config.mjs';
+import { CAPTURE, RULES, clamp } from './config.mjs';
+import { capturePose } from './capture.mjs';
 import { visibility } from './senses.mjs';
 import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
@@ -190,14 +191,14 @@ function apparition(ctx, encounter, age, intensity) {
   ctx.restore();
 }
 
-/** Darken the periphery and tint it briefly when struck. */
-function vignette(ctx, view, hurt) {
+/** Darken the periphery, including during the last close-up. */
+function vignette(ctx, view) {
   const { width, height } = view;
   ctx.save();
   ctx.scale(width, height);
   const shade = ctx.createRadialGradient(.5, .5, .24, .5, .5, .72);
   shade.addColorStop(0, '#01040b00');
-  shade.addColorStop(1, hurt > 0 ? 'rgba(147,38,39,' + hurt + ')' : '#010208db');
+  shade.addColorStop(1, '#010208db');
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, 1, 1);
   ctx.restore();
@@ -217,7 +218,68 @@ function paintWorld(ctx, view, game, art, intensity) {
   paintBulb(ctx, game);
   paintBite(ctx, game);
   ctx.restore();
-  vignette(ctx, view, game.player.hurt);
+  vignette(ctx, view);
+}
+
+/** Let the angler struggle inside the mouth. The last flare goes out as the teeth meet. */
+function paintVictim(ctx, game, art, shot) {
+  const { player: p, capture: { age } } = game;
+  const { victim, lock, bite, pull } = shot;
+  const struggle = lock * (1 - pull);
+  const lightMix = (game.lightMix + (1 - game.lightMix) * lock) * (1 - bite);
+  const trapped = { ...game, time: game.time + age, lightMix, swim: { ...game.swim,
+    phase: game.swim.phase + age * 24, paddle: game.swim.paddle + age * 18,
+    drive: struggle, bend: .72 * Math.sin(age * 26) * struggle,
+    tailBend: .83 * Math.sin(age * 26 - 1.3) * struggle } };
+  ctx.save();
+  ctx.translate(victim.x, victim.y);
+  ctx.rotate(.25 * Math.sin(age * 20) * struggle);
+  const scale = 1 - .13 * lock - .16 * bite;
+  ctx.scale(scale, scale);
+  ctx.translate(-p.x, -p.y);
+  illuminate(ctx, trapped);
+  paintAngler(ctx, trapped, art.angler);
+  paintBulb(ctx, trapped);
+  ctx.restore();
+}
+
+/** Eject tiny bubbles at the instant of jaw contact, drifting upward as the eel pulls away. */
+function paintImpact(ctx, age) {
+  const t = age - CAPTURE.crunchAt;
+  if (t < 0 || t > .85) return;
+  glow(ctx, 0, 0, 175, '#d51219', .58 * Math.exp(-t * 10));
+  ctx.strokeStyle = '#c7f4ff';
+  ctx.lineWidth = .42;
+  for (let i = 0; i < 46; i++) {
+    const radius = 8 + (37 + (i * 41 % 91)) * (1 - Math.exp(-3.7 * t));
+    ctx.globalAlpha = .65 * (1 - t / .85) ** 2;
+    ctx.beginPath();
+    ctx.arc(Math.cos(i * 7) * radius, Math.sin(i * 7) * radius - 36 * t * t, .4 + (i % 5) * .27, 0, TAU);
+    ctx.stroke();
+  }
+}
+
+/** Push in on the real collision. The transparent gap between the jaws frames the victim. */
+function paintCapture(ctx, view, game, art, reduced) {
+  const { player: p, capture: { age } } = game;
+  const shot = capturePose(game);
+  const zoom = view.zoom * (reduced ? 1 : shot.zoom);
+  const recoil = reduced ? 0 : shot.kick;
+  ctx.save();
+  ctx.translate(view.width / 2 + 12 * recoil, view.height / 2 - 9 * recoil);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-p.x, -p.y);
+  paintVictim(ctx, game, art, shot);
+  paintCreature(ctx, shot.predator, game.time + age, .84 + .16 * shot.lock, 0, art);
+  ctx.translate(p.x, p.y);
+  paintImpact(ctx, age);
+  ctx.restore();
+  vignette(ctx, view);
+  ctx.save();
+  ctx.fillStyle = '#000';
+  ctx.globalAlpha = shot.fade;
+  ctx.fillRect(0, 0, view.width, view.height);
+  ctx.restore();
 }
 
 /** Anchor the throttle's neutral point so camera movement cannot steer the fish. */
@@ -232,6 +294,7 @@ export function createRenderer(canvas) {
   const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
   const ocean = createOcean();
   const art = loadSeaLife();
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let scale = 1;
   let player;
 
@@ -259,6 +322,11 @@ export function createRenderer(canvas) {
     paint(game, time, isTitle) {
       follow(view, game.player);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      if (game.capture && game.capture.age >= CAPTURE.fadeAt + CAPTURE.fadeDuration) {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, view.width, view.height);
+        return;
+      }
       const age = game.encounter ? game.time - game.encounter.start : Infinity;
       const intensity = age < RULES.encounterDuration ? Math.sin(age / RULES.encounterDuration * Math.PI) : 0;
       const light = {
@@ -268,7 +336,8 @@ export function createRenderer(canvas) {
         power: game.lightMix
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
-      if (!isTitle) paintWorld(ctx, view, game, art, intensity);
+      if (game.capture) paintCapture(ctx, view, game, art, reduced.matches);
+      else if (!isTitle) paintWorld(ctx, view, game, art, intensity);
     }
   };
 }

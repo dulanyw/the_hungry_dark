@@ -185,6 +185,7 @@ export function updateCreatures(game, dt, camera) {
   const eel = game.creatures.find(c => c.kind === 'eel');
   if (eel) {
     updateEel(eel, game, dt, camera);
+    if (game.capture) return;
     alarmPrey(eel, game);
   }
   const prey = game.creatures.filter(c => c.food);

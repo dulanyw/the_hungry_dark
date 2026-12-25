@@ -15,7 +15,7 @@ export function fishPose(angle, facing = Math.cos(angle) < 0 ? -1 : 1) {
 /** Each dive starts with relaxed muscles and no residual tension from the last turn. */
 export function createSwim() {
   return { phase: 0, paddle: 0, drive: 0, brake: 0, bend: 0, turn: 0,
-    pitch: 0, facing: 1, sway: 0, swaySpeed: 0, drag: 0, dragSpeed: 0,
+    pitch: 0, facing: 1, tailBend: 0, sway: 0, swaySpeed: 0, drag: 0, dragSpeed: 0,
     wake: [], nextBubble: 0 };
 }
 
@@ -38,11 +38,19 @@ function stroke(swim, p, thrust, incoming, dt) {
   const forward = (incoming.vx * Math.cos(p.angle) + incoming.vy * Math.sin(p.angle)) / SWIM.sprint;
   const side = facing * (incoming.vy * Math.cos(p.angle) - incoming.vx * Math.sin(p.angle)) / SWIM.sprint;
   const effort = clamp(thrust * .65 + p.noise * .35, 0, 1);
-  const braking = clamp(Math.max(p.noise - thrust, -forward, Math.abs(side)), 0, 1);
+  const yaw = clamp(p.turnRate / 12, -1, 1);
+  const braking = clamp(Math.max(p.noise - thrust, -forward, Math.abs(side), Math.abs(yaw) * .65), 0, 1);
   swim.drive += (effort - swim.drive) * (1 - Math.exp(-(effort > swim.drive ? 12 : 5) * dt));
   swim.brake += (braking - swim.brake) * (1 - Math.exp(-10 * dt));
-  swim.turn = clamp(swim.turn * Math.exp(-7 * dt) + change + (flip ? .52 : 0), -1, 1);
+  // The local sign of the bend reverses when the far side becomes visible.
+  if (flip) {
+    swim.turn *= -1;
+    swim.bend *= -1;
+    swim.tailBend *= -1;
+  }
+  swim.turn += (yaw * facing - swim.turn) * (1 - Math.exp(-18 * dt));
   swim.bend += (swim.turn * .68 - side * .42 - swim.bend) * (1 - Math.exp(-13 * dt));
+  swim.tailBend += (swim.bend - swim.tailBend) * (1 - Math.exp(-9 * dt));
   swim.phase = (swim.phase + TAU * dt * (.53 + 2.52 * swim.drive)) % TAU;
   swim.paddle = (swim.paddle + TAU * dt * (.8 + swim.drive + .78 * swim.brake)) % TAU;
   swim.facing = facing;
@@ -53,7 +61,7 @@ function stroke(swim, p, thrust, incoming, dt) {
 /** Swing the bulb around the aim line, retaining its physical range and avoiding a sweep through the body on flips. */
 function flexLure(game, flow, dt) {
   const { player: p, swim, time, lure } = game;
-  const lateral = -flow.side * 9 + 2.2 * Math.sin(2.6 * time) + 1.3 * Math.sin(swim.phase - 1);
+  const lateral = -swim.turn * 9 - flow.side * 9 + 2.2 * Math.sin(2.6 * time) + 1.3 * Math.sin(swim.phase - 1);
   const load = 1.4 + Math.max(0, flow.forward) * 6 + 2.5 * swim.brake;
   swim.sway = clamp(swim.sway - flow.change * 26, -16, 16);
   if (flow.flip) {
@@ -86,7 +94,8 @@ export function tailJoints(swim) {
     const prev = joints[i - 1];
     const phase = swim.phase - 2.3 * u;
     const yaw = (.16 + .78 * swim.drive) * Math.sin(phase) * u;
-    const pitch = swim.bend * u + (.17 + .47 * swim.drive) * Math.cos(phase - .48) * u;
+    const turn = swim.bend + (swim.tailBend - swim.bend) * u;
+    const pitch = turn * u + (.17 + .47 * swim.drive) * Math.cos(phase - .48) * u;
     const projected = Math.cos(yaw) * stride;
     joints.push({ x: prev.x - Math.cos(pitch) * projected, y: prev.y + Math.sin(pitch) * projected,
       z: prev.z + Math.sin(yaw) * stride, radius: TAIL_RADII[i] });
@@ -100,7 +109,7 @@ export function bodyPose(game) {
   const age = 1 - p.bite / RULES.biteDelay;
   const snap = Math.sin(Math.PI * Math.sqrt(age)) ** 3;
   const roll = Math.sin(s.phase - .4) * (.015 + s.drive * .04);
-  const pitch = s.pitch + roll - s.turn * .094;
+  const pitch = s.pitch + roll - s.turn * .12;
   const bob = Math.sin(time * 2.6) * 1.1 - Math.sin(s.phase) * s.drive * 1.35;
   return { pitch, facing: s.facing, snap,
     x: p.x + Math.cos(p.angle) * snap * 7 - s.facing * Math.sin(pitch) * bob,

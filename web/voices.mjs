@@ -123,6 +123,32 @@ function stroke(samples, offset, duration, from, to, amount, roughness) {
   }
 }
 
+/** Strike a detuned, scraping chord over a collapsing low boom. Keep peaks bounded before mixing. */
+function deathSting(context) {
+  const buffer = context.createBuffer(1, RATE * 2, RATE);
+  const samples = buffer.getChannelData(0);
+  const noise = noiseSource(994);
+  const rasp = resonance(1270, 520);
+  const metal = resonance(2470, 145);
+  stroke(samples, 0, .18, 2300, 300, .75, .91);
+  stroke(samples, 0, 1.25, 174, 36, 1.24, .16);
+  stroke(samples, .058, .64, 390, 57, .78, .74);
+  let phase = 0;
+  let split = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / RATE;
+    const hz = 96 + 312 * Math.exp(-t * 3.2) + 17 * Math.sin(t * 31);
+    phase += TAU * hz / RATE;
+    split += TAU * (hz * 1.059 + 3 * Math.sin(63 * t)) / RATE;
+    const howl = Math.tanh(2.8 * Math.sin(phase) + 2.1 * Math.sin(split));
+    const scrape = .52 * rasp(noise()) + .32 * metal(noise());
+    const attack = Math.min(1, t * 280);
+    const decay = Math.exp(-t * 2.7) * Math.min(1, (2 - t) * 4);
+    samples[i] = Math.tanh(samples[i] + attack * decay * (.68 * howl + scrape));
+  }
+  return buffer;
+}
+
 /** Cache a small family of distinct nonmusical impulses and continuous textures per context. */
 export function createVoices(context) {
   // Each stroke specifies onset and length in seconds, start and end Hz, gain and air fraction.
@@ -136,13 +162,15 @@ export function createVoices(context) {
     lightOff: [[0, .3, 690, 108, .42, .45]],
     bite: [[0, .12, 1280, 280, .78, .9], [.034, .23, 195, 60, .66, .34]],
     feed: [[0, .32, 151, 54, .83, .55], [.08, .18, 320, 590, .35, .38]],
-    impact: [[0, .39, 475, 78, 1, .86], [.02, .85, 113, 32, .96, .27]],
+    crunch: [[0, .088, 1910, 252, .93, .86], [.023, .39, 475, 78, 1, .86],
+      [.04, .85, 113, 32, .96, .27], [.088, .16, 1560, 311, .59, .96]],
     reverse: [[0, 1.35, 68, 362, .55, .48]]
   };
   const voices = {
     water: loop(context, 11, 2, water),
     eel: loop(context, 9, 1, throat),
-    cry: huntingCry(context)
+    cry: huntingCry(context),
+    sting: deathSting(context)
   };
   for (const [name, strokes] of Object.entries(effects)) {
     const duration = Math.max(...strokes.map(([start, length]) => start + length));
@@ -151,5 +179,7 @@ export function createVoices(context) {
     voices[name] = buffer;
   }
   voices.reverse.getChannelData(0).reverse();
+  const crunch = voices.crunch.getChannelData(0);
+  for (let i = 0; i < crunch.length; i++) crunch[i] = Math.tanh(crunch[i]);
   return voices;
 }

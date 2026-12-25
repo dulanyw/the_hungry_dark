@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { DIFFICULTY, EEL, RULES, distance } from '../web/config.mjs';
+import { CAPTURE, DIFFICULTY, EEL, RULES, distance } from '../web/config.mjs';
+import { advanceCapture, capturePose } from '../web/capture.mjs';
+import { createMix } from '../web/audio.mjs';
+import { createVoices } from '../web/voices.mjs';
 import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
 import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
@@ -20,8 +23,10 @@ test('aim mirrors the fish without rolling and keeps bites aligned on either sid
   const game = createGame();
   const p = game.player;
   p.light = true;
+  game.creatures = [];
   for (const [dx, dy, side] of [[1, 0, 1], [-1, -1, -1], [0, 1, -1], [-1, 1, -1], [1, -1, 1]]) {
     const aim = { x: p.x + dx * 39, y: p.y + dy * 39 };
+    for (let i = 0; i < 38; i++) tick(game, { aim });
     game.creatures = [spawn('copepod', aim.x, aim.y)];
     p.bite = 0;
     const prior = game.biomass;
@@ -38,7 +43,7 @@ test('mouse distance controls speed and a close pointer lets the angler aim at r
   game.creatures = [];
   const p = game.player;
   const origin = { x: p.x, y: p.y };
-  tick(game, { aim: { x: p.x - RULES.biteRange, y: p.y }, burst: true });
+  for (let i = 0; i < 35; i++) tick(game, { aim: { x: p.x - RULES.biteRange, y: p.y }, burst: true });
   assert.equal(p.facing, -1);
   assert.equal(distance(p, origin), 0);
   tick(game, { aim: origin });
@@ -53,7 +58,7 @@ test('mouse distance controls speed and a close pointer lets the angler aim at r
   assert.equal(p.noise, 0);
 });
 
-test('swimming stays forward through hard turns and reversals, including during bursts', () => {
+test('burst swimming follows the eased heading through turns without strafing', () => {
   const game = createGame();
   game.creatures = [];
   const p = game.player;
@@ -61,9 +66,30 @@ test('swimming stays forward through hard turns and reversals, including during 
     for (let i = 0; i < 30; i++) {
       const { x, y } = p;
       tick(game, { aim: { x: x + 200 * dx, y: y + 200 * dy }, burst: true });
-      assert.ok((p.x - x) * dx + (p.y - y) * dy > 0);
-      assert.ok(Math.abs((p.x - x) * dy - (p.y - y) * dx) < 1e-9);
+      assert.ok((p.x - x) * Math.cos(p.angle) + (p.y - y) * Math.sin(p.angle) > 0);
+      assert.ok(Math.abs((p.x - x) * Math.sin(p.angle) - (p.y - y) * Math.cos(p.angle)) < 1e-9);
     }
+    assert.ok(Math.cos(p.angle - Math.atan2(dy, dx)) > .9999);
+  }
+});
+
+test('turns ease in, take the short arc across the angle seam and settle at any frame rate', () => {
+  for (const fps of [25, 60, 144]) {
+    const game = createGame();
+    game.creatures = [];
+    const p = game.player;
+    const aim = { x: p.x, y: p.y + 35 };
+    tick(game, { aim }, 1 / fps);
+    assert.ok(p.angle > 0 && p.angle < .25);
+    for (let i = 1; i < fps; i++) tick(game, { aim }, 1 / fps);
+    assert.ok(Math.abs(p.angle - Math.PI / 2) < .0001);
+    assert.ok(Math.abs(p.turnRate) < .001);
+    p.angle = Math.PI - .1;
+    for (let i = 0; i < fps; i++) {
+      tick(game, { aim: { x: p.x - 30, y: p.y - 3 } }, 1 / fps);
+      assert.ok(Math.cos(p.angle) < -.99);
+    }
+    assert.ok(p.angle < 0);
   }
 });
 
@@ -112,10 +138,15 @@ test('tail strokes accelerate under thrust, hold bone length and coast to rest',
   }
   const bubble = game.swim.wake.at(-1);
   const initial = { ...bubble };
-  tick(game, { aim: { x: 0, y: game.player.y } });
-  assert.equal(game.swim.facing, -1);
+  const reverse = { aim: { x: 0, y: game.player.y } };
+  tick(game, reverse);
+  assert.equal(game.swim.facing, 1);
   assert.deepEqual(bubble, initial);
   assert.ok(game.swim.brake > .05);
+  for (let i = 0; i < 8; i++) tick(game, reverse);
+  assert.equal(game.swim.facing, -1);
+  assert.ok(Math.abs(game.swim.bend) > .1);
+  assert.ok(Math.abs(game.swim.sway) > 2);
   for (let i = 0; i < 130; i++) tick(game);
   assert.ok(game.swim.drive < .01);
   assert.equal(game.swim.wake.length, 0);
@@ -225,10 +256,10 @@ test('the eel opens during the amber warning, holds through the charge and snaps
   assert.equal(eel.state, 'hunt');
   assert.equal(gape(eel, game.time), 1);
   for (let i = 0; i < 80 && eel.state === 'hunt'; i++) tick(game);
-  assert.ok(game.player.hurt > 0);
+  assert.equal(game.capture.eel, eel);
   assert.equal(gape(eel, game.time), 1);
-  for (let i = 0; i < 12; i++) tick(game);
-  assert.ok(gape(eel, game.time) < .01);
+  assert.ok(gape(eel, game.time + CAPTURE.crunchAt) < .3);
+  assert.equal(gape(eel, game.time + 1), 0);
 });
 
 test('the eel body wave advances without stretching or moving the neck anchor', () => {
@@ -320,8 +351,8 @@ test('the eel holds its course until its entire tail exits even at the trench wa
     const p = game.player;
     p.x = game.field.width - 42;
     p.y = game.field.height - 42;
-    const eel = spawn('eel', p.x, p.y);
-    Object.assign(eel, { state: 'hunt', angle });
+    const eel = spawn('eel', p.x - 66, p.y - 66);
+    Object.assign(eel, { state: 'hunt', angle, stateUntil: 0 });
     game.creatures = [eel];
     const view = { x: p.x - width / (2 * zoom), y: p.y - height / (2 * zoom), width, height, zoom };
     const exit = (angle ? height : width) / (2 * zoom) + EEL.width;
@@ -341,18 +372,74 @@ test('the eel holds its course until its entire tail exits even at the trench wa
   }
 });
 
-test('an eel strike can end a run and a fresh run resets its stats', () => {
+test('a capture freezes the score and blocks input during the chomp, fade and blackout', () => {
   const game = createGame();
-  game.player.energy = 25;
+  game.biomass = 4;
   game.creatures = [spawn('eel', game.player.x + 14, game.player.y)];
   game.creatures[0].state = 'hunt';
   tick(game);
   assert.equal(game.death, 'The eel found you.');
   assert.equal(game.player.energy, 0);
   const time = game.time;
-  tick(game);
+  const score = game.score;
+  const shot = game.capture;
+  assert.equal(capturePose(game).zoom, 1);
+  assert.equal(advanceCapture(shot, CAPTURE.crunchAt), false);
+  assert.ok(distance(capturePose(game).victim, capturePose(game).predator) < 30);
+  assert.equal(advanceCapture(shot, CAPTURE.fadeAt + CAPTURE.fadeDuration / 2 - shot.age), false);
+  assert.ok(Math.abs(capturePose(game).fade - .5) < 1e-6);
+  assert.equal(advanceCapture(shot, CAPTURE.fadeDuration / 2 + .01), false);
+  assert.equal(capturePose(game).fade, 1);
+  assert.equal(advanceCapture(shot, CAPTURE.blackout), true);
+  tick(game, { toggle: true, bite: true });
+  assert.equal(game.player.light, false);
+  assert.equal(game.player.bite, 0);
   assert.equal(game.time, time);
+  assert.equal(game.score, score);
+  assert.equal(createGame().capture, null);
   assert.equal(createGame().player.energy, RULES.energy);
+});
+
+test('the jaws crunch once before the title sting, without replaying the crunch on unmute', () => {
+  const events = [];
+  // Record source starts while exercising the actual procedural sample generators.
+  const param = () => ({ setTargetAtTime() {} });
+  const node = () => ({
+    connect(to) { return to; }, disconnect() {}, stop() {},
+    start() { events.push(this.buffer); },
+    gain: param(), frequency: param(), pan: param(), playbackRate: param(), delayTime: param(),
+    threshold: param(), knee: param(), ratio: param(), attack: param(), release: param()
+  });
+  const context = {
+    createBuffer(channels, length) {
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { getChannelData: channel => data[channel] };
+    },
+    currentTime: 0, destination: node(), createGain: node, createDynamicsCompressor: node,
+    createDelay: node, createBiquadFilter: node, createStereoPanner: node, createBufferSource: node
+  };
+  const voices = createVoices(context);
+  for (const voice of [voices.crunch, voices.sting]) {
+    const samples = voice.getChannelData(0);
+    assert.ok(samples.every(sample => Math.abs(sample) <= 1));
+    assert.ok(samples.some(sample => Math.abs(sample) > .5));
+  }
+  const game = createGame();
+  const mix = createMix(context, voices, game);
+  game.capture = { age: CAPTURE.crunchAt - .01 };
+  mix.update(game);
+  assert.deepEqual(events, [voices.water, voices.eel]);
+  advanceCapture(game.capture, .02);
+  mix.update(game);
+  mix.update(game);
+  assert.deepEqual(events.slice(2), [voices.crunch]);
+  mix.dispose();
+  const resumed = createMix(context, voices, game);
+  advanceCapture(game.capture, 3);
+  resumed.update(game);
+  resumed.sting();
+  assert.deepEqual(events.slice(3), [voices.water, voices.eel, voices.sting]);
+  resumed.dispose();
 });
 
 test('offscreen warnings follow relative motion, bearing and pursuit', () => {
@@ -407,7 +494,7 @@ test('stalking alternates hidden passes with warnings and light hastens commitme
   assert.ok(game.threat.hunting);
 });
 
-test('a committed pass can be dodged, and even a direct hit only bites once', () => {
+test('a committed pass can be dodged but a direct hit kills even a well-fed angler', () => {
   for (const dodge of [false, true]) {
     const game = createGame();
     const p = game.player;
@@ -423,9 +510,10 @@ test('a committed pass can be dodged, and even a direct hit only bites once', ()
       tick(game, dodge ? { aim: { x: p.x, y: p.y + 220 }, burst: true } : {});
       assert.equal(eel.angle, heading);
     }
-    assert.equal(eel.state, 'recover');
+    assert.equal(eel.state, dodge ? 'recover' : 'caught');
     for (let i = 0; i < 90; i++) tick(game);
-    assert.ok(dodge ? p.energy > 85 : Math.abs(p.energy - (100 - EEL.damage)) < 5);
+    assert.ok(dodge ? p.energy > 85 : p.energy === 0);
+    assert.equal(Boolean(game.death), !dodge);
   }
 });
 

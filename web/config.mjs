@@ -1,6 +1,6 @@
 export const FIELD = { width: 4200, height: 2800, cell: 180 };
 export const SWIM = {
-  full: 155, cruise: 108, sprint: 194, acceleration: 2.85, braking: 9
+  full: 155, cruise: 108, sprint: 194, acceleration: 2.85, braking: 9, turnResponse: 16
 };
 export const RULES = {
   energy: 100, rest: .59, swim: .8, burst: 2.7, lamp: 1.32, bite: 2,
@@ -11,7 +11,10 @@ export const RULES = {
 export const EEL = {
   stalkRadius: 245, litRadius: 192, cueLength: 1.35, windup: 1.25,
   exposureMin: 25, exposureMax: 33, rushSpeed: 300, biteRadius: 46,
-  damage: 32, recovery: 1.6, width: 540, exitSpeed: 415
+  recovery: 1.6, width: 540, exitSpeed: 415, headTilt: .16
+};
+export const CAPTURE = {
+  closeAt: .32, crunchAt: .5, fadeAt: .9, fadeDuration: 1.5, blackout: .28
 };
 export const DIFFICULTY = {
   easy:   { groups: 6, schoolSize: 6, pocket: 6, solitary: { copepod: 27, shrimp: 20, squid: 14 }, interval: 3 },

@@ -16,8 +16,8 @@ function solitaryPrey(player, counts) {
 export function createGame(level = 'normal') {
   const difficulty = difficultyKey(level);
   const supply = DIFFICULTY[difficulty];
-  const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0, kickX: 0, kickY: 0,
-    angle: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, hurt: 0, noise: 0 };
+  const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0,
+    angle: 0, turnRate: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, noise: 0 };
   const bearing = between(-.62, .62) + (Math.random() < .5 ? Math.PI : 0);
   const eel = spawn('eel', player.x + Math.cos(bearing) * EEL.stalkRadius, player.y + Math.sin(bearing) * EEL.stalkRadius);
   eel.angle = angleTo(eel, player);
@@ -31,49 +31,60 @@ export function createGame(level = 'normal') {
   return { field: FIELD, player, creatures, difficulty, vacancies: [], nextSpawn: Infinity,
     swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
-    time: 0, biomass: 0, score: 0, death: '', feed: 0, lightMix: 0 };
+    time: 0, biomass: 0, score: 0, death: '', capture: null, feed: 0, lightMix: 0 };
 }
 
-/** Aim even at rest. The inner pocket lets the player hold position to lure and bite. */
-function steer(p, { aim, burst }) {
+/** Critically damp the shortest arc. Preserve the chosen turn through a near-exact reversal. */
+function turnToward(p, target, dt) {
+  const delta = target - p.angle;
+  let arc = Math.atan2(Math.sin(delta), Math.cos(delta));
+  if (Math.abs(arc) > Math.PI - .05 && p.turnRate * arc < 0 && Math.abs(p.turnRate) > .5) {
+    arc -= Math.sign(arc) * Math.PI * 2;
+  }
+  const rate = SWIM.turnResponse;
+  const decay = Math.exp(-rate * dt);
+  const slope = p.turnRate - rate * arc;
+  const remaining = (arc - slope * dt) * decay;
+  p.turnRate = (p.turnRate - rate * slope * dt) * decay;
+  const heading = p.angle + arc - remaining;
+  p.angle = Math.atan2(Math.sin(heading), Math.cos(heading));
+  return remaining;
+}
+
+/** Aim even at rest. Brake through a tight turn before driving into the new heading. */
+function steer(p, { aim, burst }, dt) {
   const gap = aim ? distance(p, aim) : 0;
-  if (gap > 2) p.angle = angleTo(p, aim);
+  const error = turnToward(p, gap > 2 ? angleTo(p, aim) : p.angle, dt);
   // Keep the current side through vertical aim to prevent rapid flicker.
   const horizontal = Math.cos(p.angle);
   if (Math.abs(horizontal) > .04) p.facing = Math.sign(horizontal);
   const reach = clamp((gap - RULES.biteRange) / (SWIM.full - RULES.biteRange), 0, 1);
-  return reach * (burst ? SWIM.sprint : SWIM.cruise);
+  return reach * (burst ? SWIM.sprint : SWIM.cruise) * Math.max(0, Math.cos(error));
 }
 
-/** Carry forward momentum through a turn without strafing. Eel impacts drift independently. */
+/** Retain speed along the turning body axis without swimming sideways. */
 function propel(p, target, dt) {
   const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
-  const forward = Math.max(0, (p.vx - p.kickX) * dx + (p.vy - p.kickY) * dy);
+  const forward = Math.hypot(p.vx, p.vy);
   const rate = forward > target ? SWIM.braking : SWIM.acceleration;
   const speed = target + (forward - target) * Math.exp(-rate * dt);
-  const drag = Math.exp(-SWIM.acceleration * dt);
-  p.kickX *= drag;
-  p.kickY *= drag;
   const glide = !target && speed < .25 ? 0 : speed;
-  p.vx = dx * glide + p.kickX;
-  p.vy = dy * glide + p.kickY;
+  p.vx = dx * glide;
+  p.vy = dy * glide;
   move(p, 0, 0, 0, dt);
-  if (!p.vx) p.kickX = 0;
-  if (!p.vy) p.kickY = 0;
   p.noise = clamp(Math.hypot(p.vx, p.vy) / SWIM.sprint, 0, 1);
 }
 
 /** Resolve steering and animation from the incoming current, then charge for actual motion. */
 function updatePlayer(game, input, dt) {
   const p = game.player;
-  const target = steer(p, input);
+  const target = steer(p, input, dt);
   const incoming = { vx: p.vx, vy: p.vy };
   propel(p, target, dt);
   if (input.toggle) p.light = !p.light;
   updateSwim(game, target / SWIM.sprint, incoming, dt);
   p.energy -= dt * (RULES.rest + p.noise * RULES.swim + (input.burst ? p.noise * RULES.burst : 0) + (p.light ? RULES.lamp : 0));
   p.bite = Math.max(0, p.bite - dt);
-  p.hurt = Math.max(0, p.hurt - dt);
   game.feed = Math.max(0, game.feed - dt);
   game.lightMix += (Number(p.light) - game.lightMix) * (1 - Math.exp(-8 * dt));
 }
@@ -128,15 +139,17 @@ export function step(game, input, dt, updateSenses, camera) {
   game.time += dt;
   updatePlayer(game, input, dt);
   updateCreatures(game, dt, camera);
-  replenish(game);
-  game.cells = indexCreatures(game.creatures);
-  if (input.bite && game.player.energy > 0) bite(game);
-  updateWake(game);
-  updateSenses(game, dt);
+  if (!game.capture) {
+    replenish(game);
+    game.cells = indexCreatures(game.creatures);
+    if (input.bite && game.player.energy > 0) bite(game);
+    updateWake(game);
+    updateSenses(game, dt);
+  }
   game.score = Math.floor(game.time) + game.biomass * 18;
   if (game.player.energy <= 0) {
     game.player.energy = 0;
-    game.death = game.player.hurt ? 'The eel found you.' : 'Your energy ran out.';
+    game.death = game.capture ? 'The eel found you.' : 'Your energy ran out.';
   }
   return game;
 }
