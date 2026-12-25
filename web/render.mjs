@@ -1,7 +1,7 @@
-import { CAPTURE, RULES, STARVATION, clamp } from './config.mjs';
+import { CAPTURE, FEED, RULES, STARVATION, clamp } from './config.mjs';
 import { ambushPose, capturePose, fadeAmount, starvationPose } from './ending.mjs';
 import { visibility } from './senses.mjs';
-import { WAKE_LIFE } from './swim.mjs';
+import { mouthPrey, WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintLimits } from './ocean.mjs';
 import { paintNearJaws } from './gulper.mjs';
@@ -117,28 +117,52 @@ function paintWake(ctx, game) {
   ctx.restore();
 }
 
-/** Tie the bite flash and inward-moving feeding sparks to the mouth. */
-function paintBite(ctx, game) {
-  const p = game.player;
-  if (!p.bite && !game.feed) return;
+/** Scatter scales, soft tissue and bubbles from the point where the jaws snapped shut.
+ * Water brakes the spray quickly. Scales sink and tumble while bubbles rise.
+ */
+function paintDebris(ctx, { impact, prey }, time) {
+  const t = time - impact.at;
+  const life = Math.max(0, 1 - t / FEED.debrisLife);
+  const drift = 1 - Math.exp(-6 * t);
+  const x = impact.x + impact.vx * .06 * drift;
+  const y = impact.y + impact.vy * .06 * drift;
+  const size = .75 + prey.size / 55;
   ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(p.angle);
-  const snap = Math.sin(p.bite / RULES.biteDelay * Math.PI);
-  glow(ctx, 37, 0, 32, '#94ebe9', snap * .22 * game.lightMix);
-  if (game.feed) {
-    const age = game.feed / .7;
-    glow(ctx, 25, 0, 54, '#64ffcb', age * .59);
-    for (let i = 0; i < 22; i++) {
-      const angle = Math.sin(i * 11) * 1.45;
-      const r = (17 + (i * 17 % 42)) * age;
-      const x = Math.cos(angle) * r + 17;
-      const y = Math.sin(angle) * r;
-      ctx.fillStyle = 'rgba(180,255,227,' + age + ')';
-      ctx.fillRect(x, y, 1.4, 1.4);
+  ctx.translate(x, y);
+  glow(ctx, 0, 0, 35 * size, '#bbfff2', .54 * Math.exp(-21 * t));
+  glow(ctx, 0, 0, (9 + 29 * drift) * size, '#942f42', .47 * life ** 2);
+  ctx.lineWidth = .45;
+  ctx.strokeStyle = '#ccffff';
+  for (let i = 0; i < 19 + prey.mass * 3; i++) {
+    const seed = i * 2.4 + prey.phase;
+    const angle = impact.angle + Math.sin(seed) * 1.85;
+    const radius = (4 + drift * (12 + (i * 13 % 31))) * size;
+    const bubble = i % 5 === 0;
+    const dx = Math.cos(angle) * radius + Math.sin(seed * 3 + t * 8) * 3;
+    const dy = Math.sin(angle) * radius + (bubble ? -36 : 15) * t * t;
+    ctx.globalAlpha = life ** 1.4 * (.65 + .35 * Math.cos(seed + t * 15));
+    ctx.beginPath();
+    if (bubble) {
+      ctx.arc(dx, dy, .55 + (i % 4) * .28, 0, TAU);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = i % 3 === 0 ? '#db7770' : i % 3 === 1 ? prey.color : '#e0fffc';
+      ctx.ellipse(dx, dy, (.72 + i % 4 * .48) * size, .25 + .58 * Math.abs(Math.cos(seed + t * 9)),
+        seed + t * (i % 2 ? 9 : -7), 0, TAU);
+      ctx.fill();
     }
   }
   ctx.restore();
+}
+
+/** Keep a small flash on missed bites. Successful bites leave independent clouds. */
+function paintBite(ctx, game) {
+  const p = game.player;
+  if (p.bite && game.time - (game.meals.at(-1)?.at ?? -Infinity) >= RULES.biteDelay) {
+    const snap = Math.sin(p.bite / RULES.biteDelay * Math.PI);
+    glow(ctx, p.x + 37 * Math.cos(p.angle), p.y + 37 * Math.sin(p.angle), 32, '#94ebe9', snap * .22 * game.lightMix);
+  }
+  for (const meal of game.meals) if (meal.impact) paintDebris(ctx, meal, game.time);
 }
 
 /** Pulse the lure independently from the perceived light as it fades. */
@@ -252,6 +276,8 @@ function paintWorld(ctx, view, game, art, intensity) {
   illuminate(ctx, game);
   paintWake(ctx, game);
   paintSenses(ctx, game, view, art);
+  const prey = mouthPrey(game);
+  if (prey) paintCreature(ctx, prey, game.time, .82 + .18 * game.lightMix, 0, art);
   paintAngler(ctx, game, art.angler);
   paintBulb(ctx, game);
   paintBite(ctx, game);

@@ -141,8 +141,13 @@ export function createMix(context, voices, game) {
     if (next.light !== lastState.light) {
       play(next.light ? 'lightOn' : 'lightOff', .46, bearing(game.player, game.lure) * .4);
     }
-    if (next.bite > lastState.bite) play('bite', .31, Math.cos(game.player.angle) * .32);
-    if (next.biomass > lastState.biomass) play('feed', .48, 0);
+    if (next.bite > lastState.bite && (!next.meal || next.impact)) {
+      play('bite', .31, Math.cos(game.player.angle) * .32);
+    }
+    if (next.impact && next.impact !== lastState.impact) {
+      const { mass } = next.meal.prey;
+      play('feed', .54 + mass * .027, Math.cos(next.impact.angle) * .23, 1.34 - mass * .075);
+    }
     lastState = next;
   }
 
@@ -203,8 +208,9 @@ export function createMix(context, voices, game) {
 }
 
 /** Copy only the game values whose transitions trigger player sound effects. */
-function readActions({ player, biomass }) {
-  return { bite: player.bite, light: player.light, biomass };
+function readActions({ player, meals }) {
+  const meal = meals.at(-1);
+  return { bite: player.bite, light: player.light, meal, impact: meal?.impact };
 }
 
 /** Open Web Audio from the first user gesture and isolate context failures from gameplay. */

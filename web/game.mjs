@@ -1,7 +1,7 @@
-import { DIFFICULTY, EEL, FIELD, RULES, SWIM, angleTo, between, clamp, difficultyKey, distance } from './config.mjs';
+import { DIFFICULTY, EEL, FEED, FIELD, RULES, SWIM, angleTo, between, clamp, difficultyKey, distance } from './config.mjs';
 import { spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
-import { createSwim, updateSwim, updateWake } from './swim.mjs';
+import { bodyPose, createSwim, updateSwim, updateWake, worldPoint } from './swim.mjs';
 import { beginStarvation } from './ending.mjs';
 import { createHeart } from './heartbeat.mjs';
 
@@ -33,7 +33,7 @@ export function createGame(level = 'normal') {
   return { field: FIELD, player, creatures, difficulty, vacancies: [], nextSpawn: Infinity,
     heart: createHeart(), swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
-    time: 0, biomass: 0, score: 0, death: '', ending: null, feed: 0, lightMix: 0 };
+    time: 0, biomass: 0, score: 0, death: '', ending: null, meals: [], lightMix: 0 };
 }
 
 /** Critically damp the shortest arc. Preserve the chosen turn through a near-exact reversal. */
@@ -87,7 +87,6 @@ function updatePlayer(game, input, dt) {
   updateSwim(game, target / SWIM.sprint, incoming, dt);
   p.energy -= dt * (RULES.rest + p.noise * RULES.swim + (input.burst ? p.noise * RULES.burst : 0) + (p.light ? RULES.lamp : 0));
   p.bite = Math.max(0, p.bite - dt);
-  game.feed = Math.max(0, game.feed - dt);
   game.lightMix += (Number(p.light) - game.lightMix) * (1 - Math.exp(-8 * dt));
 }
 
@@ -109,14 +108,26 @@ function bite(game) {
     }
   }
   if (!target) return;
+  // Bank the catch immediately so even a last-second bite can prevent starvation.
+  game.meals.push({ prey: target, at: game.time, impact: null });
   p.energy = clamp(p.energy + target.food, 0, RULES.energy);
   game.biomass += target.mass;
-  game.feed = .7;
   if (!game.vacancies.length) game.nextSpawn = game.time + DIFFICULTY[game.difficulty].interval;
   const { kind, school, schoolSize, slot } = target;
   game.vacancies.push({ kind, school, schoolSize, slot });
   game.creatures.splice(game.creatures.indexOf(target), 1);
   game.cells = indexCreatures(game.creatures);
+}
+
+/** Release one cloud at jaw contact. Keep previous clouds in world space across turns and bites. */
+function updateMeals(game) {
+  const { meals, time } = game;
+  while (meals.length && time - meals[0].at >= FEED.crunchAt + FEED.debrisLife) meals.shift();
+  const meal = meals.at(-1);
+  if (!meal || meal.impact || time - meal.at < FEED.crunchAt) return;
+  const pose = bodyPose(game);
+  meal.impact = { ...worldPoint(pose, { x: 33, y: -3 }), at: time, angle: game.player.angle,
+    vx: game.player.vx, vy: game.player.vy };
 }
 
 /** Refill one vacancy per interval. Reflect off walls so even a corner spawn stays out of sight. */
@@ -145,6 +156,7 @@ export function step(game, input, dt, updateSenses, camera) {
     replenish(game);
     game.cells = indexCreatures(game.creatures);
     if (input.bite && game.player.energy > 0) bite(game);
+    updateMeals(game);
     updateWake(game);
     updateSenses(game, dt);
   }

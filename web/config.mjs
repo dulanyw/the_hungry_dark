@@ -14,6 +14,7 @@ export const EEL = {
   recovery: 1.6, width: 540, exitSpeed: 415, headTilt: .16
 };
 export const BLACKOUT = 1.28;
+export const FEED = { openAt: .09, crunchAt: .16, swallowAt: .225, debrisLife: .85 };
 export const HEART = {
   rest: 52, gain: .17, second: .163, tunnelAt: .55, criticalAt: .10,
   last: [{ at: .46, rate: .9, strength: .96 }, { at: 1.37, rate: .75, strength: .48 }]

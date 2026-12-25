@@ -12,6 +12,8 @@ Point the mouse to steer. The angler slows into tight turns and bites along its 
 
 Prey flee in the dark, even when you're still. Aim your lure, switch it on and keep it lit through the bite. Copepods follow a faint light from farther away, lanternfish hesitate in schools, shrimp zigzag and glass squid swim in pulses. Frightened prey ignore the lure until they calm down.
 
+A catch restores energy immediately. Listen for a crunch as the jaws snap shut and watch for scales and bubbles drifting away. Larger prey make a deeper crunch. Your heartbeat settles as you recover unless the eel is still close.
+
 Watch the schools. A close pass from the gulper eel can send them scattering, leaving brief silver trails. Prey can also sense an imminent strike before the amber ripples appear. After lunging, the eel swims off screen before it circles back.
 
 Biomass and survival time contribute to your score, and the game saves your best completed run in your browser.

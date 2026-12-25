@@ -186,6 +186,21 @@ function jawCrunch(context) {
   return buffer;
 }
 
+/** A compact shell crack with a rounded gulp. Keep it short enough for successive catches. */
+function feedingCrunch(context, crunch) {
+  const buffer = context.createBuffer(1, RATE * .31, RATE);
+  const samples = buffer.getChannelData(0);
+  const fracture = crunch.getChannelData(0);
+  stroke(samples, 0, .18, 224, 72, .91, .22);
+  stroke(samples, .059, .24, 159, 58, .78, .38);
+  stroke(samples, .118, .12, 330, 520, .24, .54);
+  for (let i = 0; i < samples.length; i++) {
+    const crack = fracture[i] * (1 - i / samples.length) ** 2;
+    samples[i] = Math.tanh(samples[i] + 1.12 * crack);
+  }
+  return buffer;
+}
+
 /** A hard beater drops into a sustained sub-bass note. Its octave carries on smaller speakers. */
 function thump(t) {
   // Integrate two falling pitches so the fast strike and long tail remain phase continuous.
@@ -232,7 +247,6 @@ export function createVoices(context) {
     squid: [[0, .48, 730, 175, .58, .97]],
     pressure: [[0, 1.36, 112, 37, .85, .43], [.17, .85, 286, 64, .48, .8]],
     bite: [[0, .12, 1280, 280, .78, .9], [.034, .23, 195, 60, .66, .34]],
-    feed: [[0, .32, 151, 54, .83, .55], [.08, .18, 320, 590, .35, .38]],
     rush: [[0, .46, 202, 56, .92, .67], [.03, .34, 1200, 243, .62, .97]],
     reverse: [[0, 1.35, 68, 362, .55, .48]]
   };
@@ -246,6 +260,7 @@ export function createVoices(context) {
     crunch: jawCrunch(context),
     sting: deathSting(context)
   };
+  voices.feed = feedingCrunch(context, voices.crunch);
   for (const [name, strokes] of Object.entries(effects)) {
     const duration = Math.max(...strokes.map(([start, length]) => start + length));
     const buffer = context.createBuffer(1, Math.ceil(duration * RATE), RATE);

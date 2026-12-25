@@ -164,7 +164,7 @@ function stalk(ctx, game, pose, outline) {
 function jaw(ctx, game, art, pose) {
   const { player, swim: s, time } = game;
   const age = 1 - player.bite / RULES.biteDelay;
-  const gape = .21 * Math.sin(Math.PI * Math.min(1, age * 5)) - .38 * pose.snap;
+  const gape = pose.feeding?.gape ?? (.21 * Math.sin(Math.PI * Math.min(1, age * 5)) - .38 * pose.snap);
   ctx.save();
   ctx.translate(HINGE.x, HINGE.y);
   ctx.rotate(-.12 + .033 * Math.sin(time * 3.1) + gape);

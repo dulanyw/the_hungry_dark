@@ -29,6 +29,7 @@ A single energy bar governs the player's survival and abilities.
 - Illuminating the lure continuously consumes energy.
 - Biting consumes a small amount of energy.
 - Successfully consuming prey replenishes energy.
+- A successful bite awards energy and biomass immediately. The angler lunges, draws the prey between its teeth and snaps shut. A short crunch and a cloud of scales and bubbles mark contact. The heartbeat and tunnel vision ease as the angler recovers, while nearby predators can keep the pulse high.
 - Larger or rarer prey provide greater energy restoration.
 - A quiet heartbeat quickens at the sound of the eel and races at close range. Hunger makes it louder and more insistent. Below 10% energy it races at the same pace as a close strike, even in empty water.
 - The edges of the view pulse dim red in time with the two heart sounds. Below 55% energy, peripheral vision gradually narrows until the angler feeds. Reduced motion suppresses the pulse.

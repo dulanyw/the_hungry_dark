@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, RULES, STARVATION, distance } from '../web/config.mjs';
+import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, FEED, RULES, STARVATION, distance } from '../web/config.mjs';
 import { advanceEnding, ambushPose, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
 import { createMix } from '../web/audio.mjs';
 import { advanceHeartbeat, heartbeatTarget, vision } from '../web/heartbeat.mjs';
@@ -11,7 +11,7 @@ import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
 import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
-import { bodyPose, localPoint, tailJoints, worldPoint } from '../web/swim.mjs';
+import { bodyPose, localPoint, mouthPrey, tailJoints, worldPoint } from '../web/swim.mjs';
 
 const idle = { aim: null, burst: false, bite: false, toggle: false };
 
@@ -188,6 +188,64 @@ test('a bite only eats prey within its cone and replenishes energy', () => {
   assert.ok(game.score >= 54);
   tick(game, { bite: true });
   assert.equal(game.biomass, 3);
+});
+
+test('a catch moves behind the teeth, snaps and leaves debris anchored in the water', () => {
+  for (const facing of [-1, 1]) {
+    const game = createGame();
+    const p = game.player;
+    p.angle = facing < 0 ? Math.PI : 0;
+    p.light = true;
+    p.energy = 1;
+    const prey = spawn('shrimp', p.x + facing * 58, p.y);
+    game.creatures = [prey];
+    tick(game, { bite: true });
+    assert.equal(game.death, '');
+    assert.equal(game.creatures.length, 0);
+    assert.equal(distance(mouthPrey(game), prey), 0);
+    tick(game, {}, FEED.openAt);
+    assert.ok(bodyPose(game).feeding.gape > .3);
+    assert.equal(game.meals[0].impact, null);
+    tick(game, {}, FEED.crunchAt - FEED.openAt + .001);
+    const jaw = bodyPose(game);
+    assert.ok(jaw.feeding.gape < -.3);
+    const { impact } = game.meals[0];
+    assert.ok(distance(mouthPrey(game), impact) < 1);
+    assert.ok((impact.x - p.x) * facing > 38);
+    const fixed = { ...impact };
+    for (let i = 0; i < 10; i++) tick(game, { aim: { x: p.x - 260 * facing, y: p.y } });
+    assert.equal(mouthPrey(game), null);
+    assert.deepEqual(game.meals[0].impact, fixed);
+    for (let i = 0; i < 60; i++) tick(game);
+    assert.equal(game.meals.length, 0);
+    tick(game, { bite: true });
+    assert.equal(game.meals.length, 0);
+  }
+});
+
+test('a meal eases the critical pulse after contact without hiding a nearby hunter', () => {
+  const game = createGame();
+  const p = game.player;
+  game.creatures = [];
+  p.energy = 6;
+  p.light = true;
+  const beat = () => advanceHeartbeat(game, 1 / 60);
+  for (let i = 0; i < 90; i++) beat();
+  const racing = { ...game.heart };
+  game.creatures = [spawn('lantern', p.x + 48, p.y)];
+  for (let i = 0; i < 10; i++) {
+    tick(game, { bite: i === 0 });
+    beat();
+  }
+  assert.ok(p.energy > 25 && game.heart.bpm >= racing.bpm - .01);
+  for (let i = 0; i < 24; i++) { tick(game); beat(); }
+  assert.ok(game.heart.bpm < racing.bpm && game.heart.bpm > 80);
+  assert.ok(game.heart.volume < racing.volume && game.heart.hunger < racing.hunger);
+  for (let i = 0; i < 90; i++) { tick(game); beat(); }
+  assert.ok(game.heart.bpm < 75);
+  game.creatures = [{ ...spawn('eel', p.x + 55, p.y), state: 'hunt' }];
+  for (let i = 0; i < 40; i++) beat();
+  assert.ok(game.heart.bpm > 145);
 });
 
 test('difficulty reduces both the feeding pocket and the wider population, keeping one eel', () => {
@@ -571,7 +629,7 @@ test('each ending plays its own cue once before the bass sting, including after 
     createDelay: node, createBiquadFilter: node, createStereoPanner: node, createBufferSource: node
   };
   const voices = createVoices(context);
-  for (const voice of [voices.crunch, voices.sting, voices.heart, voices.rush, voices.lightOn, voices.lightOff]) {
+  for (const voice of [voices.feed, voices.crunch, voices.sting, voices.heart, voices.rush, voices.lightOn, voices.lightOff]) {
     const samples = voice.getChannelData(0);
     assert.ok(samples.every(sample => Math.abs(sample) <= 1));
     assert.ok(samples.some(sample => Math.abs(sample) > .5));
@@ -638,6 +696,26 @@ test('each ending plays its own cue once before the bass sting, including after 
     active.update(dive);
   }
   assert.deepEqual(events.slice(switching), [voices.lightOn, voices.lightOff]);
+  const feeding = createGame();
+  const p = feeding.player;
+  p.light = true;
+  feeding.creatures = [spawn('copepod', p.x + 49, p.y)];
+  const eating = createMix(context, voices, feeding);
+  const before = events.length;
+  tick(feeding, { bite: true });
+  eating.update(feeding);
+  tick(feeding, {}, FEED.crunchAt - .001);
+  eating.update(feeding);
+  assert.equal(events.length, before);
+  tick(feeding, {}, .002);
+  eating.update(feeding);
+  eating.update(feeding);
+  assert.deepEqual(events.slice(before), [voices.feed]);
+  tick(feeding, {}, RULES.biteDelay);
+  tick(feeding, { bite: true });
+  eating.update(feeding);
+  assert.deepEqual(events.slice(before), [voices.feed, voices.bite]);
+  eating.dispose();
   for (const energy of [100, 5]) {
     dive.player.energy = energy;
     const start = events.length;

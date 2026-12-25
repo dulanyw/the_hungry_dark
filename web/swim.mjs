@@ -1,4 +1,4 @@
-import { RULES, SWIM, clamp } from './config.mjs';
+import { FEED, RULES, SWIM, clamp } from './config.mjs';
 
 const TAU = Math.PI * 2;
 const TAIL_ROOT = { x: -22, y: -.7, z: 0 };
@@ -103,17 +103,35 @@ export function tailJoints(swim) {
   return joints;
 }
 
+/** Smoothly open, clamp, then release the lower jaw after swallowing. Times are seconds. */
+export function feedingMotion(age) {
+  const ease = (start, end) => {
+    const u = clamp((age - start) / (end - start), 0, 1);
+    return u * u * (3 - 2 * u);
+  };
+  const open = ease(0, FEED.openAt);
+  const close = ease(FEED.openAt, FEED.crunchAt);
+  const release = ease(FEED.swallowAt, RULES.biteDelay);
+  return { gape: .34 * (open - close) - .35 * (close - release),
+    reach: ease(0, FEED.crunchAt) * (1 - ease(FEED.crunchAt, RULES.biteDelay)),
+    draw: ease(0, FEED.crunchAt), swallow: ease(FEED.crunchAt, FEED.swallowAt) };
+}
+
 /** Pose the skull with slight counter-rotation and a quick forward snap on a bite. */
 export function bodyPose(game) {
   const { swim: s, player: p, time } = game;
   const age = 1 - p.bite / RULES.biteDelay;
   const snap = Math.sin(Math.PI * Math.sqrt(age)) ** 3;
+  const meal = game.meals.at(-1);
+  const feeding = !game.ending && meal && time - meal.at < RULES.biteDelay
+    ? feedingMotion(time - meal.at) : null;
+  const reach = feeding ? 11 * feeding.reach : snap * 7;
   const roll = Math.sin(s.phase - .4) * (.015 + s.drive * .04);
-  const pitch = s.pitch + roll - s.turn * .12;
+  const pitch = s.pitch + roll - s.turn * .12 - (feeding?.gape ?? 0) * .24;
   const bob = Math.sin(time * 2.6) * 1.1 - Math.sin(s.phase) * s.drive * 1.35;
-  return { pitch, facing: s.facing, snap,
-    x: p.x + Math.cos(p.angle) * snap * 7 - s.facing * Math.sin(pitch) * bob,
-    y: p.y + Math.sin(p.angle) * snap * 7 + Math.cos(pitch) * bob };
+  return { pitch, facing: s.facing, snap, feeding,
+    x: p.x + Math.cos(p.angle) * reach - s.facing * Math.sin(pitch) * bob,
+    y: p.y + Math.sin(p.angle) * reach + Math.cos(pitch) * bob };
 }
 
 /** Invert the body transform so the animated stalk terminates at the simulation's light source. */
@@ -130,6 +148,20 @@ export function worldPoint(pose, point) {
     x: pose.x + pose.facing * (Math.cos(pose.pitch) * point.x - Math.sin(pose.pitch) * point.y),
     y: pose.y + Math.sin(pose.pitch) * point.x + Math.cos(pose.pitch) * point.y
   };
+}
+
+/** Draw the actual prey into the moving mouth, then tuck it behind the overlapping teeth. */
+export function mouthPrey(game) {
+  const meal = game.meals.at(-1);
+  if (!meal || game.time - meal.at >= FEED.swallowAt || game.ending) return null;
+  const pose = bodyPose(game);
+  const { draw, swallow, gape } = pose.feeding;
+  const prey = meal.prey;
+  const jaw = worldPoint(pose, { x: 33 - 15 * swallow, y: 2 + 13 * gape });
+  const arc = game.player.angle + Math.PI - prey.angle;
+  return { ...prey, x: prey.x + (jaw.x - prey.x) * draw, y: prey.y + (jaw.y - prey.y) * draw,
+    size: prey.size * (1 - .24 * draw) * (1 - .82 * swallow),
+    angle: prey.angle + Math.atan2(Math.sin(arc), Math.cos(arc)) * draw };
 }
 
 /** Shed bubbles in world space at the moving tail. Old bubbles keep drifting after a reversal. */
