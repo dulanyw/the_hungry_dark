@@ -1,4 +1,5 @@
-import { CAPTURE, RULES, STARVATION, clamp, distance } from './config.mjs';
+import { CAPTURE, EEL, RULES, STARVATION, clamp, distance } from './config.mjs';
+import { visibility } from './senses.mjs';
 import { createVoices } from './voices.mjs';
 
 /** Insert a gain stage before a destination and return its input. */
@@ -40,6 +41,28 @@ function bearing(player, source) {
   return .88 * (source.x - player.x) / Math.max(22, distance(player, source));
 }
 
+/** Follow audible warnings and close visible passes without giving away a silent stalker. */
+export function heartbeatTarget(game) {
+  const { player, threat } = game;
+  const eel = game.creatures.find(c => c.kind === 'eel');
+  const gap = eel ? distance(eel, player) : Infinity;
+  const visible = eel && visibility(game, eel).light > .08;
+  const approaching = eel && eel.state !== 'submerged' && eel.state !== 'recover';
+  const close = approaching ? clamp((EEL.stalkRadius - gap) / (EEL.stalkRadius - EEL.biteRadius), 0, 1) : 0;
+  const warning = threat ? .36 + .15 * threat.strength : 0;
+  const presence = visible ? .48 + .52 * close : 0;
+  const nearby = approaching && gap < RULES.preyRange ? .55 + .45 * close : 0;
+  const danger = Math.max(warning, threat?.hunting ? .72 : 0, presence, nearby);
+  const energy = clamp(player.energy / RULES.energy, 0, 1);
+  const hunger = (1 - energy) ** 4;
+  const critical = clamp((.22 - energy) / .12, 0, 1);
+  return {
+    bpm: 52 + 102 * danger + (26 * hunger + 20 * critical) * (1 - .55 * danger),
+    volume: .055 + .05 * danger + .66 * hunger + .37 * critical,
+    masking: .68 * critical
+  };
+}
+
 /** Mix continuous sounds and newly emitted game events using the audio clock. */
 export function createMix(context, voices, game) {
   const output = level(context, context.destination, 0);
@@ -53,6 +76,10 @@ export function createMix(context, voices, game) {
   const echo = reflections(context, limiter);
   const water = bed(context, voices.water, limiter);
   const eel = bed(context, voices.eel, limiter, echo);
+  const heart = level(context, limiter, 0);
+  let heartTime = context.currentTime;
+  let bpm = 52;
+  let phase = .7;
   const played = new WeakSet(game.waves);
   const active = new Set();
   let lastPulse = -1;
@@ -62,14 +89,28 @@ export function createMix(context, voices, game) {
   let lastEndingAge = game.ending?.age ?? -1;
 
   /** Start one finite source and keep it stoppable until the last sample plays. */
-  function trigger(name, destination, rate) {
+  function trigger(name, destination, rate, when = context.currentTime) {
     const source = context.createBufferSource();
     source.buffer = voices[name];
     source.playbackRate.value = rate;
     source.connect(destination);
     active.add(source);
     source.onended = () => active.delete(source);
-    source.start();
+    source.start(when);
+  }
+
+  /** Integrate tempo without repitching the heartbeat. Schedule just ahead of the next frame. */
+  function pulse(target, now) {
+    const dt = clamp(now - heartTime, 0, .1);
+    heartTime = now;
+    bpm += (target.bpm - bpm) * (1 - Math.exp(-dt * (target.bpm > bpm ? 6 : 1.55)));
+    heart.gain.setTargetAtTime(target.volume, now, .075);
+    phase += dt * bpm / 60;
+    const until = (1 - phase) * 60 / bpm;
+    if (until <= .04) {
+      trigger('heart', heart, 1, now + Math.max(0, until));
+      phase -= 1;
+    }
   }
 
   /** Position an impulse at its point of origin and feed the shared echo. */
@@ -83,12 +124,12 @@ export function createMix(context, voices, game) {
   }
 
   /** Reduce masking during a hunt and let swimming bring the higher current noise forward. */
-  function currents(game, now) {
+  function currents(game, now, masking) {
     const age = game.encounter ? game.time - game.encounter.start : Infinity;
     const silence = age < RULES.encounterDuration ? Math.sin(Math.PI * age / RULES.encounterDuration) : 0;
     const intensity = game.threat?.strength ?? 0;
     const current = (.17 + game.player.noise * .17) * (1 - intensity * .68) * (1 - silence * .97);
-    water.volume.setTargetAtTime(current, now, .16);
+    water.volume.setTargetAtTime(current * (1 - masking), now, .16);
     water.cutoff.setTargetAtTime(490 + game.player.noise * 1150 + 150 * Math.sin(game.time * .39), now, .19);
   }
 
@@ -146,16 +187,21 @@ export function createMix(context, voices, game) {
   }
 
   /** Let the current recede under starvation. Each cue fires only on crossing its timestamp. */
-  function endingSound({ kind, age }, now) {
+  function endingSound({ kind, age, direction }, now) {
     const caught = kind === 'capture';
-    const cue = caught ? CAPTURE.crunchAt : STARVATION.lastGlimmer;
+    const crossed = at => lastEndingAge < at && age >= at;
     water.volume.setTargetAtTime(0, now, caught ? .09 : .78);
     water.cutoff.setTargetAtTime(95, now, .53);
     eel.volume.setTargetAtTime(0, now, .12);
-    if (lastEndingAge < cue && age >= cue) {
-      if (caught) play('crunch', .75, 0);
-      else play('lightOff', .2, 0, .52);
+    heart.gain.setTargetAtTime(0, now, caught ? .035 : .24);
+    if (!caught) {
+      if (crossed(.46)) trigger('heart', level(context, limiter, .65), .9);
+      if (crossed(1.37)) trigger('heart', level(context, limiter, .31), .75);
+      if (crossed(STARVATION.lastGlimmer)) play('lightOff', .2, 0, .52);
+      if (crossed(STARVATION.rushAt)) play('rush', .67, -.78 * direction);
     }
+    if (crossed(caught ? CAPTURE.crunchAt : STARVATION.crunchAt)) play('crunch', .75, 0);
+    if (!caught && crossed(STARVATION.crunchAt + .24)) play('pressure', .5, .82 * direction, 1.24);
     lastEndingAge = age;
   }
 
@@ -164,7 +210,9 @@ export function createMix(context, voices, game) {
     update(game) {
       const now = context.currentTime;
       if (game.ending) return endingSound(game.ending, now);
-      currents(game, now);
+      const target = heartbeatTarget(game);
+      pulse(target, now);
+      currents(game, now, target.masking);
       predator(game.threat, now);
       creatures(game);
       actions(game);

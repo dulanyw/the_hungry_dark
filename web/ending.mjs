@@ -38,10 +38,10 @@ function lastLight(age, initial) {
   const flicker = .94 * pulse(.36, .23) + .68 * pulse(.86, .082) + .51 * pulse(1.15, .19)
     + .36 * pulse(1.76, .105) + .21 * pulse(STARVATION.lastGlimmer, .095);
   const onset = ease(age, 0, .32);
-  return (1 - onset) * initial + onset * charge * flicker * (1 - ease(age, STARVATION.lastGlimmer, STARVATION.fadeAt));
+  return (1 - onset) * initial + onset * charge * flicker * (1 - ease(age, STARVATION.lastGlimmer, STARVATION.stillAt));
 }
 
-/** Continue the last stroke with decreasing frequency, then freeze the muscles while the fish sinks.
+/** Slow to a fixed pose, including the fins, lure, head and any residual forward drift.
  * Return a render-only copy so the original position, score and clock never change.
  */
 export function starvationPose(game, age = game.ending.age) {
@@ -49,15 +49,14 @@ export function starvationPose(game, age = game.ending.age) {
   const u = clamp(age / STARVATION.stillAt, 0, 1);
   const strength = (1 - u) ** 2;
   const strokeTime = STARVATION.stillAt * (1 - (1 - u) ** 3) / 3;
-  const slump = ease(age, .16, 3.6);
-  const glide = (1 - Math.exp(-age * 4.5)) / 4.5;
-  const sink = 46 * (age - 1 + Math.exp(-age));
-  const player = { ...p, x: p.x + p.vx * glide + 9 * Math.sin(age * 1.3) * slump,
-    y: p.y + p.vy * glide + sink, bite: Math.max(0, p.bite - age) };
+  const slump = ease(age, .16, STARVATION.stillAt);
+  const glide = (1 - Math.exp(-strokeTime * 4.5)) / 4.5;
+  const player = { ...p, x: p.x + p.vx * glide, y: p.y + p.vy * glide + 31 * slump,
+    vx: p.vx * strength, vy: p.vy * strength, bite: Math.max(0, p.bite - age) };
   const swim = { ...s, drive: s.drive * strength, brake: s.brake * strength,
     phase: s.phase + strokeTime * Math.PI * 2 * (.53 + 2.52 * s.drive),
     paddle: s.paddle + strokeTime * Math.PI * 2 * (.8 + s.drive + .78 * s.brake),
-    pitch: s.pitch + (.86 - s.pitch) * slump, turn: s.turn * strength,
+    pitch: s.pitch + (.58 - s.pitch) * slump, turn: s.turn * strength,
     bend: s.bend * strength - .23 * (1 - strength), tailBend: s.tailBend * strength - .48 * (1 - strength),
     drag: s.drag * strength + 15 * (1 - strength), sway: s.sway * strength };
   const dying = { ...game, player, swim, time: game.time + strokeTime, lightMix: lastLight(age, game.lightMix) };
@@ -69,14 +68,44 @@ export function starvationPose(game, age = game.ending.age) {
   return dying;
 }
 
-/** Cache the launch points for the final bubbles so they drift free of the sinking mouth. */
+/** Cache the final bubble origins and the side from which the eel will return. */
 export function beginStarvation(game) {
   const bubbles = Array.from({ length: 8 }, (_, i) => {
     const at = .15 + .2 * i;
     const origin = bodyPose(starvationPose(game, at));
     return { at, ...worldPoint(origin, { x: 30, y: 1 }) };
   });
-  return { kind: 'starvation', age: 0, bubbles };
+  const eel = game.creatures.find(c => c.kind === 'eel');
+  const direction = eel && eel.x > game.player.x ? -1 : 1;
+  return { kind: 'starvation', age: 0, bubbles, direction, phase: eel?.phase ?? 0 };
+}
+
+/** Drive the eel across the actual visible width. Its open mouth brakes at the angler,
+ * then the locked jaws haul the limp body beyond the far edge, followed by the whole tail.
+ */
+export function ambushPose(game, dying, halfWidth) {
+  const { age, direction, phase } = game.ending;
+  const { rushAt, grabAt, crunchAt, fadeAt } = STARVATION;
+  if (age < rushAt || age >= fadeAt) return null;
+  const p = dying.player;
+  const start = game.player.x - direction * (halfWidth + 100);
+  const exit = game.player.x + direction * (halfWidth + EEL.width);
+  const approach = clamp((age - rushAt) / (grabAt - rushAt), 0, 1);
+  const close = ease(age, grabAt, crunchAt);
+  const drag = clamp((age - crunchAt) / (fadeAt - crunchAt), 0, 1);
+  const haul = drag * drag * (2 - drag);
+  const x = p.x + (start - p.x) * (1 - approach) ** 1.2 + (exit - p.x) * haul;
+  const y = p.y + 48 * (1 - approach) - 76 * haul;
+  const tilt = -.1 - .09 * Math.sin(haul * Math.PI);
+  // The jaws recoil against the body after the snap, leaving it visible between the teeth.
+  const recoil = ease(age, crunchAt, crunchAt + .14);
+  const predator = { kind: 'eel', state: 'ambush', x, y, phase, power: 1,
+    angle: direction > 0 ? tilt : Math.PI - tilt, stroke: phase + 9 * (age - rushAt),
+    open: 1 - .84 * close + .26 * recoil };
+  const mouth = worldPoint({ x, y, facing: direction, pitch: tilt + EEL.headTilt * (1 - predator.open) },
+    { x: 25, y: -14 });
+  const victim = { x: p.x + (mouth.x - p.x) * close, y: p.y + (mouth.y - p.y) * close };
+  return { predator, victim, close, haul, approach };
 }
 
 /** Compute the moving bite center in the mirrored jaw frame for all approach angles. */

@@ -24,6 +24,7 @@ export function gape(eel, time) {
     return rest + (1 - rest) * smooth(progress / .95);
   }
   if (eel.state === 'hunt') return 1;
+  if (eel.state === 'ambush') return eel.open;
   if (eel.state === 'caught') return 1 - closure(time - eel.snapAt);
   if (eel.state === 'recover') {
     const age = time - eel.snapAt;
@@ -145,7 +146,7 @@ function falloff(ctx, strength) {
 /** Assemble in source coordinates, then rock the complete skull upward as it opens. */
 export function paintGulper(ctx, art, eel, time, light, outline) {
   const open = gape(eel, time);
-  const pass = eel.state === 'hunt' || eel.state === 'recover' || eel.state === 'caught';
+  const pass = eel.state === 'hunt' || eel.state === 'recover' || eel.state === 'caught' || eel.state === 'ambush';
   const layer = art.layer.getContext('2d');
   layer.save();
   layer.clearRect(0, 0, art.layer.width, art.layer.height);

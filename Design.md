@@ -30,7 +30,8 @@ A single energy bar governs the player's survival and abilities.
 - Biting consumes a small amount of energy.
 - Successfully consuming prey replenishes energy.
 - Larger or rarer prey provide greater energy restoration.
-- At zero energy the dive ends. The angler weakens, its fins fall still and its lure flickers out as it sinks.
+- A quiet heartbeat quickens at the sound of the eel and races at close range. Hunger makes it louder and more insistent until it dominates the soundscape below 10% energy.
+- At zero energy the dive ends. The angler slows to a stop, its lure flickers out and the last two heartbeats fade. It hangs motionless for three seconds before the eel strikes from the edge of the screen and drags it away.
 - A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws.
 - Both endings fade to black and hold for 1.28 seconds before the illustrated red Game Over title lands with a heavy bass impact.
 

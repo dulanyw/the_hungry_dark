@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, RULES, STARVATION, distance } from '../web/config.mjs';
-import { advanceEnding, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
-import { createMix } from '../web/audio.mjs';
+import { advanceEnding, ambushPose, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
+import { createMix, heartbeatTarget } from '../web/audio.mjs';
 import { createVoices } from '../web/voices.mjs';
 import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
@@ -401,7 +401,7 @@ test('a capture freezes the score and blocks input during the chomp, fade and bl
   assert.equal(createGame().player.energy, RULES.energy);
 });
 
-test('starvation stops the fins, flickers out and sinks with the score and world frozen', () => {
+test('starvation stops the fins, flickers out and holds the entire pose motionless', () => {
   for (const lit of [false, true]) {
     const game = createGame();
     game.creatures = [];
@@ -422,19 +422,86 @@ test('starvation stops the fins, flickers out and sinks with the score and world
     assert.ok(starvationPose(game, .36).lightMix > starvationPose(game, .73).lightMix);
     const still = starvationPose(game, STARVATION.stillAt);
     const last = starvationPose(game, STARVATION.lastGlimmer);
-    const sunk = starvationPose(game, STARVATION.fadeAt + .5);
+    const held = starvationPose(game, STARVATION.rushAt);
     assert.ok(still.swim.phase > initial.swim.phase);
     assert.equal(still.swim.drive, 0);
-    assert.equal(still.swim.paddle, sunk.swim.paddle);
-    assert.deepEqual(tailJoints(still.swim), tailJoints(sunk.swim));
-    assert.ok(last.lightMix > 0);
-    assert.equal(sunk.lightMix, 0);
-    assert.ok(sunk.player.y > still.player.y && still.player.y > p.y);
+    assert.ok(STARVATION.rushAt - STARVATION.stillAt >= 3);
+    assert.deepEqual(still, held);
+    assert.ok(last.lightMix > 0 && still.lightMix === 0);
+    assert.ok(still.player.y > p.y);
+    assert.equal(Math.hypot(still.player.vx, still.player.vy), 0);
     assert.equal(advanceEnding(shot, STARVATION.fadeAt + STARVATION.fadeDuration), false);
     assert.equal(fadeAmount(shot), 1);
     assert.equal(advanceEnding(shot, BLACKOUT - .01), false);
     assert.equal(advanceEnding(shot, .02), true);
   }
+});
+
+test('the scavenger enters from either edge and carries the body and tail clear before fading', () => {
+  for (const direction of [-1, 1]) {
+    const game = createGame();
+    const p = game.player;
+    game.creatures = [spawn('eel', p.x - direction * EEL.stalkRadius, p.y)];
+    p.energy = .001;
+    tick(game);
+    assert.equal(game.ending.direction, direction);
+    for (const half of [155, 410, 1300]) {
+      const at = age => {
+        game.ending.age = age;
+        return ambushPose(game, starvationPose(game), half);
+      };
+      assert.equal(at(STARVATION.rushAt - .01), null);
+      const start = at(STARVATION.rushAt);
+      assert.ok((p.x - start.predator.x) * direction > half + 68);
+      const hit = at(STARVATION.grabAt);
+      assert.equal(distance(hit.predator, hit.victim), 0);
+      assert.equal(gape(hit.predator, game.time), 1);
+      const snap = at(STARVATION.crunchAt);
+      assert.ok(gape(snap.predator, game.time) < .2);
+      const carry = at(STARVATION.crunchAt + .25);
+      const grip = gape(carry.predator, game.time);
+      assert.ok(grip > .3 && grip < .5);
+      assert.ok(distance(carry.predator, carry.victim) < 30);
+      const exit = at(STARVATION.fadeAt - .001);
+      assert.ok(distance(exit.predator, exit.victim) < 30);
+      assert.ok((exit.victim.x - p.x) * direction > half + 80);
+      assert.ok((exit.predator.x - p.x) * direction > half + EEL.width * .94);
+      assert.equal(fadeAmount(game.ending), 0);
+      assert.equal(at(STARVATION.fadeAt), null);
+    }
+  }
+});
+
+test('heartbeat distinguishes hidden, heard and close eels and swells at low energy', () => {
+  const game = createGame();
+  const p = game.player;
+  game.creatures = [];
+  const calm = heartbeatTarget(game);
+  const eel = spawn('eel', p.x + EEL.stalkRadius, p.y);
+  game.creatures = [eel];
+  assert.deepEqual(heartbeatTarget(game), calm);
+  eel.cueAt = game.time;
+  game.threat = predatorSignal(p, eel, game.time);
+  const heard = heartbeatTarget(game);
+  eel.x = p.x + RULES.preyRange - 1;
+  game.threat = null;
+  assert.ok(heartbeatTarget(game).bpm > heard.bpm);
+  eel.state = 'hunt';
+  eel.x = p.x + 65;
+  game.threat = predatorSignal(p, eel, game.time);
+  const near = heartbeatTarget(game);
+  assert.ok(calm.bpm < 60 && heard.bpm > 80 && near.bpm > heard.bpm + 40);
+  eel.state = 'submerged';
+  game.threat = null;
+  assert.deepEqual(heartbeatTarget(game), calm);
+  p.energy = 25;
+  const hungry = heartbeatTarget(game);
+  p.energy = 9;
+  const critical = heartbeatTarget(game);
+  assert.ok(calm.volume < hungry.volume && critical.volume > 3 * hungry.volume);
+  assert.ok(critical.bpm > hungry.bpm && critical.masking > .5);
+  p.energy = 100;
+  assert.deepEqual(heartbeatTarget(game), calm);
 });
 
 test('each ending plays its own cue once before the bass sting, including after unmute', () => {
@@ -456,7 +523,7 @@ test('each ending plays its own cue once before the bass sting, including after 
     createDelay: node, createBiquadFilter: node, createStereoPanner: node, createBufferSource: node
   };
   const voices = createVoices(context);
-  for (const voice of [voices.crunch, voices.sting]) {
+  for (const voice of [voices.crunch, voices.sting, voices.heart, voices.rush]) {
     const samples = voice.getChannelData(0);
     assert.ok(samples.every(sample => Math.abs(sample) <= 1));
     assert.ok(samples.some(sample => Math.abs(sample) > .5));
@@ -479,15 +546,37 @@ test('each ending plays its own cue once before the bass sting, including after 
   resumed.dispose();
   const starving = createGame();
   const other = createMix(context, voices, starving);
-  starving.ending = { kind: 'starvation', age: 0 };
+  starving.ending = { kind: 'starvation', age: 0, direction: -1 };
   advanceEnding(starving.ending, 1);
   other.update(starving);
   advanceEnding(starving.ending, 2);
   other.update(starving);
   other.update(starving);
+  assert.deepEqual(events.slice(8), [voices.heart, voices.heart, voices.lightOff]);
+  advanceEnding(starving.ending, STARVATION.rushAt - 3 - .01);
+  other.update(starving);
+  assert.equal(events.length, 11);
+  advanceEnding(starving.ending, 2);
+  other.update(starving);
+  other.update(starving);
   other.sting();
-  assert.deepEqual(events.slice(8), [voices.lightOff, voices.sting]);
+  assert.deepEqual(events.slice(11), [voices.rush, voices.crunch, voices.pressure, voices.sting]);
   other.dispose();
+
+  const dive = createGame();
+  dive.creatures = [];
+  const active = createMix(context, voices, dive);
+  for (const energy of [100, 5]) {
+    dive.player.energy = energy;
+    const start = events.length;
+    for (let i = 0; i < 360; i++) {
+      context.currentTime += 1 / 60;
+      active.update(dive);
+    }
+    const total = events.slice(start).filter(buffer => buffer === voices.heart).length;
+    assert.ok(energy === 100 ? total === 5 || total === 6 : total >= 9);
+  }
+  active.dispose();
 });
 
 test('offscreen warnings follow relative motion, bearing and pursuit', () => {

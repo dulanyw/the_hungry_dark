@@ -123,6 +123,18 @@ function stroke(samples, offset, duration, from, to, amount, roughness) {
   }
 }
 
+/** Two muffled valve closures. The higher, shorter second beat stays distinct at peak tempo. */
+function heartbeat(context) {
+  const buffer = context.createBuffer(1, RATE * .325, RATE);
+  const samples = buffer.getChannelData(0);
+  stroke(samples, 0, .225, 98, 48, .95, .13);
+  stroke(samples, .012, .137, 166, 99, .36, .55);
+  stroke(samples, .163, .162, 119, 66, .72, .16);
+  stroke(samples, .176, .099, 219, 108, .29, .51);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(1.5 * samples[i]);
+  return buffer;
+}
+
 /** A hard beater drops into a sustained sub-bass note. Its octave carries on smaller speakers. */
 function thump(t) {
   // Integrate two falling pitches so the fast strike and long tail remain phase continuous.
@@ -174,12 +186,14 @@ export function createVoices(context) {
     feed: [[0, .32, 151, 54, .83, .55], [.08, .18, 320, 590, .35, .38]],
     crunch: [[0, .088, 1910, 252, .93, .86], [.023, .39, 475, 78, 1, .86],
       [.04, .85, 113, 32, .96, .27], [.088, .16, 1560, 311, .59, .96]],
+    rush: [[0, .46, 202, 56, .92, .67], [.03, .34, 1200, 243, .62, .97]],
     reverse: [[0, 1.35, 68, 362, .55, .48]]
   };
   const voices = {
     water: loop(context, 11, 2, water),
     eel: loop(context, 9, 1, throat),
     cry: huntingCry(context),
+    heart: heartbeat(context),
     sting: deathSting(context)
   };
   for (const [name, strokes] of Object.entries(effects)) {
@@ -189,7 +203,10 @@ export function createVoices(context) {
     voices[name] = buffer;
   }
   voices.reverse.getChannelData(0).reverse();
-  const crunch = voices.crunch.getChannelData(0);
-  for (let i = 0; i < crunch.length; i++) crunch[i] = Math.tanh(crunch[i]);
+  voices.rush.getChannelData(0).reverse();
+  for (const voice of [voices.crunch, voices.rush]) {
+    const samples = voice.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(samples[i]);
+  }
   return voices;
 }

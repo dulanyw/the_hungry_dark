@@ -1,5 +1,5 @@
-import { CAPTURE, RULES, clamp } from './config.mjs';
-import { capturePose, fadeAmount, starvationPose } from './ending.mjs';
+import { CAPTURE, RULES, STARVATION, clamp } from './config.mjs';
+import { ambushPose, capturePose, fadeAmount, starvationPose } from './ending.mjs';
 import { visibility } from './senses.mjs';
 import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
@@ -244,8 +244,7 @@ function paintVictim(ctx, game, art, shot) {
 }
 
 /** Eject tiny bubbles at the instant of jaw contact, drifting upward as the eel pulls away. */
-function paintImpact(ctx, age) {
-  const t = age - CAPTURE.crunchAt;
+function paintImpact(ctx, t) {
   if (t < 0 || t > .85) return;
   glow(ctx, 0, 0, 175, '#d51219', .58 * Math.exp(-t * 10));
   ctx.strokeStyle = '#c7f4ff';
@@ -272,18 +271,49 @@ function paintCapture(ctx, view, game, art, reduced) {
   paintVictim(ctx, game, art, shot);
   paintCreature(ctx, shot.predator, game.time + age, .84 + .16 * shot.lock, 0, art);
   ctx.translate(p.x, p.y);
-  paintImpact(ctx, age);
+  paintImpact(ctx, age - CAPTURE.crunchAt);
   ctx.restore();
 }
 
-/** Hold the camera above the sinking angler. The last few bubbles continue to rise. */
+/** Keep the body behind the moving teeth. Only the pull of the eel rotates it after death. */
+function paintAmbush(ctx, game, dying, art, shot) {
+  const { age, direction } = game.ending;
+  const { predator, victim, close, haul, approach } = shot;
+  const p = dying.player;
+  ctx.save();
+  ctx.translate(victim.x, victim.y);
+  ctx.rotate(-direction * close * (.48 + .23 * Math.sin(haul * 9)));
+  ctx.translate(-p.x, -p.y);
+  // Brief reflected light from the mouth reveals the angler without relighting the bulb.
+  paintAngler(ctx, { ...dying, lightMix: .8 * approach ** 5 }, art.angler);
+  paintBulb(ctx, dying);
+  ctx.restore();
+  paintCreature(ctx, predator, game.time + age, 1, 0, art);
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  paintImpact(ctx, age - STARVATION.crunchAt);
+  ctx.restore();
+}
+
+/** Keep the camera fixed through the still interval and the attack. */
 function paintStarvation(ctx, view, game, dying, art, reduced) {
   const { player: p, ending: { age } } = game;
-  const zoom = view.zoom * (reduced ? 1 : 1 + .42 * (1 - Math.exp(-age * 1.3)));
+  const progress = Math.min(1, age / STARVATION.stillAt);
+  const zoom = view.zoom * (reduced ? 1 : 1 + .36 * (1 - (1 - progress) ** 3));
+  const shot = ambushPose(game, dying, view.width / (2 * zoom));
   ctx.save();
   ctx.translate(view.width / 2, view.height / 2);
   ctx.scale(zoom, zoom);
   ctx.translate(-p.x, -p.y);
+  if (shot) {
+    paintAmbush(ctx, game, dying, art, shot);
+    ctx.restore();
+    return;
+  }
+  if (age >= STARVATION.fadeAt) {
+    ctx.restore();
+    return;
+  }
   illuminate(ctx, dying);
   paintAngler(ctx, dying, art.angler);
   paintBulb(ctx, dying);
