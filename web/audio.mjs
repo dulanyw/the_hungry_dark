@@ -1,4 +1,4 @@
-import { CAPTURE, RULES, clamp, distance } from './config.mjs';
+import { CAPTURE, RULES, STARVATION, clamp, distance } from './config.mjs';
 import { createVoices } from './voices.mjs';
 
 /** Insert a gain stage before a destination and return its input. */
@@ -59,7 +59,7 @@ export function createMix(context, voices, game) {
   let lastPrey = -1;
   let hunting = Boolean(game.threat?.hunting);
   let lastState = readActions(game);
-  let crunched = game.capture?.age >= CAPTURE.crunchAt;
+  let lastEndingAge = game.ending?.age ?? -1;
 
   /** Start one finite source and keep it stoppable until the last sample plays. */
   function trigger(name, destination, rate) {
@@ -145,21 +145,25 @@ export function createMix(context, voices, game) {
     lastState = next;
   }
 
-  /** Pull the water out of the mix and leave a moment of silence after the jaw crack. */
-  function captureSound(capture, now) {
-    water.volume.setTargetAtTime(0, now, .09);
+  /** Let the current recede under starvation. Each cue fires only on crossing its timestamp. */
+  function endingSound({ kind, age }, now) {
+    const caught = kind === 'capture';
+    const cue = caught ? CAPTURE.crunchAt : STARVATION.lastGlimmer;
+    water.volume.setTargetAtTime(0, now, caught ? .09 : .78);
+    water.cutoff.setTargetAtTime(95, now, .53);
     eel.volume.setTargetAtTime(0, now, .12);
-    if (!crunched && capture.age >= CAPTURE.crunchAt) {
-      play('crunch', .75, 0);
-      crunched = true;
+    if (lastEndingAge < cue && age >= cue) {
+      if (caught) play('crunch', .75, 0);
+      else play('lightOff', .2, 0, .52);
     }
+    lastEndingAge = age;
   }
 
   return {
     /** Apply smooth control changes at most once per simulation frame. */
     update(game) {
       const now = context.currentTime;
-      if (game.capture) return captureSound(game.capture, now);
+      if (game.ending) return endingSound(game.ending, now);
       currents(game, now);
       predator(game.threat, now);
       creatures(game);

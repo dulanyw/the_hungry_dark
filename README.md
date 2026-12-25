@@ -32,7 +32,7 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, point across the eel's path and burst. The eel commits to a straight lunge and retreats after one pass.
 
-An eel capture includes a sudden sound after the fade to black. Press M or use the speaker button to toggle sound. Your browser remembers the setting. Reduced motion in your system preferences disables the capture zoom, shake and title slam.
+At zero energy, the angler's last strokes slow to a stop. Its lure flickers out as it sinks. Both starvation and eel capture fade to black, hold for 1.28 seconds, then hit with a sudden bass-heavy sound. Press M or use the speaker button to toggle sound. Your browser remembers the setting. Reduced motion in your system preferences disables the ending zoom, shake and title slam.
 
 The Web Audio API synthesizes the water, creature calls and action sounds locally.
 

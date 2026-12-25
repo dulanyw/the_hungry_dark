@@ -1,6 +1,6 @@
 import { EEL, clamp } from './config.mjs';
 import { glow } from './ocean.mjs';
-import { closure } from './capture.mjs';
+import { closure } from './ending.mjs';
 
 // Landmarks in the original 2172 x 724 artwork. The collision center stays inside the jaws.
 const SCALE = EEL.width / 2172;

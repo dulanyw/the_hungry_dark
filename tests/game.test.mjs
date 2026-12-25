@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { CAPTURE, DIFFICULTY, EEL, RULES, distance } from '../web/config.mjs';
-import { advanceCapture, capturePose } from '../web/capture.mjs';
+import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, RULES, STARVATION, distance } from '../web/config.mjs';
+import { advanceEnding, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
 import { createMix } from '../web/audio.mjs';
 import { createVoices } from '../web/voices.mjs';
 import { gape, spine } from '../web/gulper.mjs';
@@ -256,7 +256,7 @@ test('the eel opens during the amber warning, holds through the charge and snaps
   assert.equal(eel.state, 'hunt');
   assert.equal(gape(eel, game.time), 1);
   for (let i = 0; i < 80 && eel.state === 'hunt'; i++) tick(game);
-  assert.equal(game.capture.eel, eel);
+  assert.equal(game.ending.eel, eel);
   assert.equal(gape(eel, game.time), 1);
   assert.ok(gape(eel, game.time + CAPTURE.crunchAt) < .3);
   assert.equal(gape(eel, game.time + 1), 0);
@@ -382,25 +382,62 @@ test('a capture freezes the score and blocks input during the chomp, fade and bl
   assert.equal(game.player.energy, 0);
   const time = game.time;
   const score = game.score;
-  const shot = game.capture;
+  const shot = game.ending;
   assert.equal(capturePose(game).zoom, 1);
-  assert.equal(advanceCapture(shot, CAPTURE.crunchAt), false);
+  assert.equal(advanceEnding(shot, CAPTURE.crunchAt), false);
   assert.ok(distance(capturePose(game).victim, capturePose(game).predator) < 30);
-  assert.equal(advanceCapture(shot, CAPTURE.fadeAt + CAPTURE.fadeDuration / 2 - shot.age), false);
-  assert.ok(Math.abs(capturePose(game).fade - .5) < 1e-6);
-  assert.equal(advanceCapture(shot, CAPTURE.fadeDuration / 2 + .01), false);
-  assert.equal(capturePose(game).fade, 1);
-  assert.equal(advanceCapture(shot, CAPTURE.blackout), true);
+  assert.equal(advanceEnding(shot, CAPTURE.fadeAt + CAPTURE.fadeDuration / 2 - shot.age), false);
+  assert.ok(Math.abs(fadeAmount(shot) - .5) < 1e-6);
+  assert.equal(advanceEnding(shot, CAPTURE.fadeDuration / 2 + .01), false);
+  assert.equal(fadeAmount(shot), 1);
+  assert.equal(advanceEnding(shot, 1.25), false);
+  assert.equal(advanceEnding(shot, .03), true);
   tick(game, { toggle: true, bite: true });
   assert.equal(game.player.light, false);
   assert.equal(game.player.bite, 0);
   assert.equal(game.time, time);
   assert.equal(game.score, score);
-  assert.equal(createGame().capture, null);
+  assert.equal(createGame().ending, null);
   assert.equal(createGame().player.energy, RULES.energy);
 });
 
-test('the jaws crunch once before the title sting, without replaying the crunch on unmute', () => {
+test('starvation stops the fins, flickers out and sinks with the score and world frozen', () => {
+  for (const lit of [false, true]) {
+    const game = createGame();
+    game.creatures = [];
+    const p = game.player;
+    p.light = lit;
+    for (let i = 0; i < 60; i++) tick(game, { aim: { x: p.x - 240, y: p.y } });
+    p.energy = .001;
+    tick(game);
+    const shot = game.ending;
+    assert.equal(shot.kind, 'starvation');
+    const initial = starvationPose(game);
+    assert.equal(initial.player.y, p.y);
+    assert.ok(distance(initial.lure, game.lure) < 1e-6);
+    assert.equal(initial.lightMix, game.lightMix);
+    const before = structuredClone(game);
+    tick(game, { toggle: true, bite: true });
+    assert.deepEqual(game, before);
+    assert.ok(starvationPose(game, .36).lightMix > starvationPose(game, .73).lightMix);
+    const still = starvationPose(game, STARVATION.stillAt);
+    const last = starvationPose(game, STARVATION.lastGlimmer);
+    const sunk = starvationPose(game, STARVATION.fadeAt + .5);
+    assert.ok(still.swim.phase > initial.swim.phase);
+    assert.equal(still.swim.drive, 0);
+    assert.equal(still.swim.paddle, sunk.swim.paddle);
+    assert.deepEqual(tailJoints(still.swim), tailJoints(sunk.swim));
+    assert.ok(last.lightMix > 0);
+    assert.equal(sunk.lightMix, 0);
+    assert.ok(sunk.player.y > still.player.y && still.player.y > p.y);
+    assert.equal(advanceEnding(shot, STARVATION.fadeAt + STARVATION.fadeDuration), false);
+    assert.equal(fadeAmount(shot), 1);
+    assert.equal(advanceEnding(shot, BLACKOUT - .01), false);
+    assert.equal(advanceEnding(shot, .02), true);
+  }
+});
+
+test('each ending plays its own cue once before the bass sting, including after unmute', () => {
   const events = [];
   // Record source starts while exercising the actual procedural sample generators.
   const param = () => ({ setTargetAtTime() {} });
@@ -426,20 +463,31 @@ test('the jaws crunch once before the title sting, without replaying the crunch 
   }
   const game = createGame();
   const mix = createMix(context, voices, game);
-  game.capture = { age: CAPTURE.crunchAt - .01 };
+  game.ending = { kind: 'capture', age: CAPTURE.crunchAt - .01 };
   mix.update(game);
   assert.deepEqual(events, [voices.water, voices.eel]);
-  advanceCapture(game.capture, .02);
+  advanceEnding(game.ending, .02);
   mix.update(game);
   mix.update(game);
   assert.deepEqual(events.slice(2), [voices.crunch]);
   mix.dispose();
   const resumed = createMix(context, voices, game);
-  advanceCapture(game.capture, 3);
+  advanceEnding(game.ending, 4);
   resumed.update(game);
   resumed.sting();
   assert.deepEqual(events.slice(3), [voices.water, voices.eel, voices.sting]);
   resumed.dispose();
+  const starving = createGame();
+  const other = createMix(context, voices, starving);
+  starving.ending = { kind: 'starvation', age: 0 };
+  advanceEnding(starving.ending, 1);
+  other.update(starving);
+  advanceEnding(starving.ending, 2);
+  other.update(starving);
+  other.update(starving);
+  other.sting();
+  assert.deepEqual(events.slice(8), [voices.lightOff, voices.sting]);
+  other.dispose();
 });
 
 test('offscreen warnings follow relative motion, bearing and pursuit', () => {

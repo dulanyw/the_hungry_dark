@@ -2,6 +2,7 @@ import { DIFFICULTY, EEL, FIELD, RULES, SWIM, angleTo, between, clamp, difficult
 import { spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
 import { createSwim, updateSwim, updateWake } from './swim.mjs';
+import { beginStarvation } from './ending.mjs';
 
 /** Keep the initial feeding pocket distinct from the population scattered through the trench. */
 function solitaryPrey(player, counts) {
@@ -31,7 +32,7 @@ export function createGame(level = 'normal') {
   return { field: FIELD, player, creatures, difficulty, vacancies: [], nextSpawn: Infinity,
     swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
-    time: 0, biomass: 0, score: 0, death: '', capture: null, feed: 0, lightMix: 0 };
+    time: 0, biomass: 0, score: 0, death: '', ending: null, feed: 0, lightMix: 0 };
 }
 
 /** Critically damp the shortest arc. Preserve the chosen turn through a near-exact reversal. */
@@ -139,7 +140,7 @@ export function step(game, input, dt, updateSenses, camera) {
   game.time += dt;
   updatePlayer(game, input, dt);
   updateCreatures(game, dt, camera);
-  if (!game.capture) {
+  if (!game.ending) {
     replenish(game);
     game.cells = indexCreatures(game.creatures);
     if (input.bite && game.player.energy > 0) bite(game);
@@ -149,7 +150,8 @@ export function step(game, input, dt, updateSenses, camera) {
   game.score = Math.floor(game.time) + game.biomass * 18;
   if (game.player.energy <= 0) {
     game.player.energy = 0;
-    game.death = game.capture ? 'The eel found you.' : 'Your energy ran out.';
+    game.death = game.ending ? 'The eel found you.' : 'Your energy ran out.';
+    game.ending ??= beginStarvation(game);
   }
   return game;
 }

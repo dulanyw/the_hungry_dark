@@ -4,7 +4,7 @@ import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
 import { DIFFICULTY, difficultyKey } from './config.mjs';
-import { advanceCapture } from './capture.mjs';
+import { advanceEnding } from './ending.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -34,6 +34,8 @@ const input = bindInput(canvas, pauseGame);
 renderer.reset(game);
 reflectBest();
 reflectSound();
+// Keep a readable text fallback until the transparent artwork has decoded.
+get('game-over').decode().then(() => get('state').classList.add('illustrated')).catch(() => {});
 
 /** Use Normal on a first visit or if local storage is unavailable. */
 function readDifficulty() {
@@ -83,7 +85,7 @@ function toggleSound() {
   try { localStorage.setItem(soundKey, soundEnabled ? 'on' : 'off'); } catch { /* Session only. */ }
   reflectSound();
   if (!soundEnabled) audio.silence('muted');
-  if (mode !== 'playing' && mode !== 'caught') return;
+  if (mode !== 'playing' && mode !== 'dying') return;
   if (soundEnabled) audio.start(game);
   canvas.focus({ preventScroll: true });
 }
@@ -144,40 +146,39 @@ function pauseGame() {
   showMenu('Dive paused', 'Resume');
 }
 
-/** Bank the score on the fatal frame. A capture takes over the view before the menu appears. */
+/** Bank the score on the fatal frame and let the ending take over the view. */
 function finishDive() {
   best = Math.max(best, game.score);
   try { localStorage.setItem(scoreKey, String(best)); } catch { /* Best remains available in memory. */ }
-  if (!game.capture) return endGame();
-  mode = 'caught';
+  mode = 'dying';
   input.enable(false);
   hud.hidden = true;
-  canvas.classList.add('caught');
+  canvas.classList.add('dying');
 }
 
-/** Slam the heading and sting on the same frame. Starvation retains the quiet ending. */
+/** Slam the heading and sting on the same frame after the blackout. */
 function endGame() {
   mode = 'ended';
-  canvas.classList.remove('caught');
-  if (game.capture && soundEnabled && document.hasFocus()) audio.gameOver(game);
+  canvas.classList.remove('dying');
+  if (soundEnabled && document.hasFocus()) audio.gameOver(game);
   else audio.silence(mode);
-  showMenu(game.capture ? 'Game Over' : 'Dive ended', 'Descend again');
+  showMenu('Game Over', 'Descend again');
 }
 
 /** Present the current panel and put keyboard focus on its primary action. */
 function showMenu(title, action) {
   input.enable(false);
   hud.hidden = true;
-  menu.dataset.mode = game.capture ? 'devoured' : mode;
+  menu.dataset.mode = mode;
   menu.querySelector('h1').hidden = true;
   get('state').hidden = false;
-  get('state').textContent = title;
+  get('heading').textContent = title;
   get('message').hidden = false;
   get('message').textContent = [game.death, clock(game.time), game.biomass + ' biomass', game.score + ' score'].filter(Boolean).join(' · ');
   play.querySelector('span').textContent = action;
   reflectBest();
   menu.hidden = false;
-  (game.capture ? get('state') : play).focus({ preventScroll: true });
+  (game.ending ? get('state') : play).focus({ preventScroll: true });
 }
 
 /** Simulate active runs and paint the current view using a bounded frame delta. */
@@ -190,8 +191,8 @@ function frame(timestamp) {
     if (soundEnabled) audio.update(game);
     updateHud();
     if (game.death) finishDive();
-  } else if (mode === 'caught') {
-    const done = advanceCapture(game.capture, dt);
+  } else if (mode === 'dying') {
+    const done = advanceEnding(game.ending, dt);
     if (soundEnabled) audio.update(game);
     if (done) endGame();
   }
@@ -207,7 +208,7 @@ get('cancel').addEventListener('click', () => settings.close());
 levels.addEventListener('submit', saveDifficulty);
 pauseButton.addEventListener('click', pauseGame);
 window.addEventListener('blur', () => {
-  if (game.capture) audio.silence('blur');
+  if (game.ending) audio.silence('blur');
   else pauseGame();
 });
 window.addEventListener('keydown', event => {

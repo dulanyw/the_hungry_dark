@@ -91,7 +91,7 @@ function strike(eel, game, dt) {
     p.energy = 0;
     eel.state = 'caught';
     eel.snapAt = game.time;
-    game.capture = { eel, age: 0 };
+    game.ending = { kind: 'capture', eel, age: 0 };
     return;
   }
   if (game.time < eel.stateUntil) return;

@@ -123,6 +123,15 @@ function stroke(samples, offset, duration, from, to, amount, roughness) {
   }
 }
 
+/** A hard beater drops into a sustained sub-bass note. Its octave carries on smaller speakers. */
+function thump(t) {
+  // Integrate two falling pitches so the fast strike and long tail remain phase continuous.
+  const phase = TAU * (42 * t + 1.85 * (1 - Math.exp(-78 * t)) + 5.6 * (1 - Math.exp(-4.8 * t)));
+  const attack = Math.min(1, t * 950);
+  const weight = 1.36 * Math.exp(-t * 2.55) + .72 * Math.exp(-t * 22);
+  return attack * weight * (Math.sin(phase) + .28 * Math.sin(2 * phase));
+}
+
 /** Strike a detuned, scraping chord over a collapsing low boom. Keep peaks bounded before mixing. */
 function deathSting(context) {
   const buffer = context.createBuffer(1, RATE * 2, RATE);
@@ -130,9 +139,9 @@ function deathSting(context) {
   const noise = noiseSource(994);
   const rasp = resonance(1270, 520);
   const metal = resonance(2470, 145);
-  stroke(samples, 0, .18, 2300, 300, .75, .91);
-  stroke(samples, 0, 1.25, 174, 36, 1.24, .16);
-  stroke(samples, .058, .64, 390, 57, .78, .74);
+  stroke(samples, 0, .067, 1860, 220, 1.1, .91);
+  stroke(samples, .008, .21, 480, 115, .68, .54);
+  stroke(samples, .064, .64, 390, 57, .49, .74);
   let phase = 0;
   let split = 0;
   for (let i = 0; i < samples.length; i++) {
@@ -141,10 +150,11 @@ function deathSting(context) {
     phase += TAU * hz / RATE;
     split += TAU * (hz * 1.059 + 3 * Math.sin(63 * t)) / RATE;
     const howl = Math.tanh(2.8 * Math.sin(phase) + 2.1 * Math.sin(split));
-    const scrape = .52 * rasp(noise()) + .32 * metal(noise());
-    const attack = Math.min(1, t * 280);
-    const decay = Math.exp(-t * 2.7) * Math.min(1, (2 - t) * 4);
-    samples[i] = Math.tanh(samples[i] + attack * decay * (.68 * howl + scrape));
+    const scrape = .38 * rasp(noise()) + .21 * metal(noise());
+    const attack = Math.min(1, t * 32);
+    const decay = Math.exp(-t * 2.7);
+    samples[i] = Math.min(1, (2 - t) * 4) *
+      Math.tanh(thump(t) + samples[i] + attack * decay * (.53 * howl + scrape));
   }
   return buffer;
 }

@@ -1,5 +1,5 @@
 import { CAPTURE, RULES, clamp } from './config.mjs';
-import { capturePose } from './capture.mjs';
+import { capturePose, fadeAmount, starvationPose } from './ending.mjs';
 import { visibility } from './senses.mjs';
 import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
@@ -223,7 +223,7 @@ function paintWorld(ctx, view, game, art, intensity) {
 
 /** Let the angler struggle inside the mouth. The last flare goes out as the teeth meet. */
 function paintVictim(ctx, game, art, shot) {
-  const { player: p, capture: { age } } = game;
+  const { player: p, ending: { age } } = game;
   const { victim, lock, bite, pull } = shot;
   const struggle = lock * (1 - pull);
   const lightMix = (game.lightMix + (1 - game.lightMix) * lock) * (1 - bite);
@@ -261,7 +261,7 @@ function paintImpact(ctx, age) {
 
 /** Push in on the real collision. The transparent gap between the jaws frames the victim. */
 function paintCapture(ctx, view, game, art, reduced) {
-  const { player: p, capture: { age } } = game;
+  const { player: p, ending: { age } } = game;
   const shot = capturePose(game);
   const zoom = view.zoom * (reduced ? 1 : shot.zoom);
   const recoil = reduced ? 0 : shot.kick;
@@ -274,10 +274,38 @@ function paintCapture(ctx, view, game, art, reduced) {
   ctx.translate(p.x, p.y);
   paintImpact(ctx, age);
   ctx.restore();
+}
+
+/** Hold the camera above the sinking angler. The last few bubbles continue to rise. */
+function paintStarvation(ctx, view, game, dying, art, reduced) {
+  const { player: p, ending: { age } } = game;
+  const zoom = view.zoom * (reduced ? 1 : 1 + .42 * (1 - Math.exp(-age * 1.3)));
+  ctx.save();
+  ctx.translate(view.width / 2, view.height / 2);
+  ctx.scale(zoom, zoom);
+  ctx.translate(-p.x, -p.y);
+  illuminate(ctx, dying);
+  paintAngler(ctx, dying, art.angler);
+  paintBulb(ctx, dying);
+  ctx.strokeStyle = '#8bcedd';
+  ctx.lineWidth = .52;
+  for (const [i, { at, x, y }] of game.ending.bubbles.entries()) {
+    const t = age - at;
+    if (t <= 0 || t >= 2.25) continue;
+    ctx.globalAlpha = .51 * Math.sin(t / 2.25 * Math.PI);
+    ctx.beginPath();
+    ctx.arc(x + 5 * Math.sin(4 * t + i), y - (22 + i * 3) * t, .85 + i % 3 * .46, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Apply a single fade to all layers including the water, particles and bulb. */
+function darken(ctx, view, fade) {
   vignette(ctx, view);
   ctx.save();
   ctx.fillStyle = '#000';
-  ctx.globalAlpha = shot.fade;
+  ctx.globalAlpha = fade;
   ctx.fillRect(0, 0, view.width, view.height);
   ctx.restore();
 }
@@ -322,22 +350,28 @@ export function createRenderer(canvas) {
     paint(game, time, isTitle) {
       follow(view, game.player);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      if (game.capture && game.capture.age >= CAPTURE.fadeAt + CAPTURE.fadeDuration) {
+      const fade = game.ending ? fadeAmount(game.ending) : 0;
+      if (fade === 1) {
         ctx.fillStyle = '#000';
         ctx.fillRect(0, 0, view.width, view.height);
         return;
       }
       const age = game.encounter ? game.time - game.encounter.start : Infinity;
       const intensity = age < RULES.encounterDuration ? Math.sin(age / RULES.encounterDuration * Math.PI) : 0;
+      const sinking = game.ending?.kind === 'starvation' ? starvationPose(game) : null;
+      const scene = sinking ?? game;
       const light = {
-        x: (game.lure.x - view.x) * view.zoom,
-        y: (game.lure.y - view.y) * view.zoom,
+        x: (scene.lure.x - view.x) * view.zoom,
+        y: (scene.lure.y - view.y) * view.zoom,
         radius: RULES.lightRadius * view.zoom,
-        power: game.lightMix
+        power: scene.lightMix
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
-      if (game.capture) paintCapture(ctx, view, game, art, reduced.matches);
-      else if (!isTitle) paintWorld(ctx, view, game, art, intensity);
+      if (isTitle) return;
+      if (!game.ending) return paintWorld(ctx, view, game, art, intensity);
+      if (sinking) paintStarvation(ctx, view, game, sinking, art, reduced.matches);
+      else paintCapture(ctx, view, game, art, reduced.matches);
+      darken(ctx, view, fade);
     }
   };
 }

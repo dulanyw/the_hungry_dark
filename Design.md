@@ -30,8 +30,9 @@ A single energy bar governs the player's survival and abilities.
 - Biting consumes a small amount of energy.
 - Successfully consuming prey replenishes energy.
 - Larger or rarer prey provide greater energy restoration.
-- Complete energy depletion results in death.
-- A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws before a fade to black and a sudden red Game Over title with a sound cue.
+- At zero energy the dive ends. The angler weakens, its fins fall still and its lure flickers out as it sinks.
+- A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws.
+- Both endings fade to black and hold for 1.28 seconds before the illustrated red Game Over title lands with a heavy bass impact.
 
 Remaining stationary with the lure extinguished is the most energy-efficient state.
 

@@ -13,9 +13,9 @@ export const EEL = {
   exposureMin: 25, exposureMax: 33, rushSpeed: 300, biteRadius: 46,
   recovery: 1.6, width: 540, exitSpeed: 415, headTilt: .16
 };
-export const CAPTURE = {
-  closeAt: .32, crunchAt: .5, fadeAt: .9, fadeDuration: 1.5, blackout: .28
-};
+export const BLACKOUT = 1.28;
+export const CAPTURE = { closeAt: .32, crunchAt: .5, fadeAt: .9, fadeDuration: 1.5 };
+export const STARVATION = { stillAt: 2.2, lastGlimmer: 2.46, fadeAt: 2.85, fadeDuration: 1.85 };
 export const DIFFICULTY = {
   easy:   { groups: 6, schoolSize: 6, pocket: 6, solitary: { copepod: 27, shrimp: 20, squid: 14 }, interval: 3 },
   normal: { groups: 4, schoolSize: 4, pocket: 3, solitary: { copepod: 19, shrimp: 14, squid: 9 }, interval: 8 },
