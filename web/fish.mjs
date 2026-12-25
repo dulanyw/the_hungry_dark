@@ -1,7 +1,8 @@
-import { EEL, RULES, clamp } from './config.mjs';
+import { RULES } from './config.mjs';
 import { glow } from './ocean.mjs';
 import { fishPose } from './swim.mjs';
 import { loadAngler, paintRig } from './angler.mjs';
+import { loadGulper, paintGulper } from './gulper.mjs';
 export { fishPose };
 
 const TAU = 2 * Math.PI;
@@ -148,29 +149,6 @@ export function paintAngler(ctx, game, art) {
   ctx.restore();
 }
 
-/** Cache the stalking silhouette and keep the full tail for the committed pass. */
-function loadGulper() {
-  const image = new Image();
-  const plate = document.createElement('canvas');
-  plate.width = 0;
-  image.onload = () => {
-    plate.width = image.naturalWidth;
-    plate.height = image.naturalHeight;
-    const ctx = plate.getContext('2d');
-    ctx.drawImage(image, 0, 0);
-    const falloff = ctx.createLinearGradient(0, 0, plate.width, 0);
-    falloff.addColorStop(0, '#0000');
-    falloff.addColorStop(.4, '#0003');
-    falloff.addColorStop(.66, '#000a');
-    falloff.addColorStop(.82, '#000');
-    ctx.globalCompositeOperation = 'destination-in';
-    ctx.fillStyle = falloff;
-    ctx.fillRect(0, 0, plate.width, plate.height);
-  };
-  image.src = 'art/gulper.png';
-  return { plate, image };
-}
-
 /** Retain a readable lunging silhouette during loading or an asset failure. */
 function eelSilhouette(ctx, time, hunting) {
   const wave = Math.sin(time * 4) * 22;
@@ -186,33 +164,6 @@ function eelSilhouette(ctx, time, hunting) {
   for (let i = 0; i < 6; i++) {
     trace(ctx, `M${-11 - i * 3} -12 q-8 18 2 32`, null, '#d5839399');
   }
-}
-
-/** Anchor the open throat at the strike center, with the eye catching the first faint light. */
-function paintGulper(ctx, art, c, time, light, outline) {
-  const { plate, image } = art;
-  const rushing = c.state === 'hunt' || c.state === 'windup';
-  const exposure = Math.max(outline, light);
-  ctx.globalAlpha = exposure;
-  if (!plate.width) {
-    eelSilhouette(ctx, time, rushing);
-    return;
-  }
-  const width = EEL.width;
-  const height = width * plate.height / plate.width;
-  const eyeX = -.053 * width;
-  const eyeY = -.365 * height;
-  const pulse = .8 + .2 * Math.sin(time * 5 + c.phase);
-  glow(ctx, -28, 0, 146, '#541630', .43 * light);
-  glow(ctx, 22, -40, 116, '#4a90a1', light * .23);
-  const pass = c.state === 'hunt' || c.state === 'recover';
-  ctx.drawImage(pass ? image : plate, -width * .875, -height * .484, width, height);
-  ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, -56, 0, 54, '#d94422', pulse * (rushing ? .45 : .17) * light);
-  ctx.globalAlpha = Math.sqrt(exposure);
-  glow(ctx, eyeX, eyeY, 36, '#f74c1c', pulse * .58);
-  glow(ctx, eyeX, eyeY, 11, '#ff792c', pulse);
-  spot(ctx, eyeX, eyeY, 1.6, '#fff0c2');
 }
 
 /** Keep animated vector anatomy available while the atlas loads or if it fails. */
@@ -311,7 +262,10 @@ export function paintCreature(ctx, c, time, light, outline, art) {
   ctx.translate(c.x, c.y);
   ctx.scale(facing, 1);
   ctx.rotate(pitch);
-  if (c.kind === 'eel') paintGulper(ctx, art.gulper, c, time, light, outline);
+  if (c.kind === 'eel' && !art.gulper.layer) {
+    ctx.globalAlpha = Math.max(light, outline);
+    eelSilhouette(ctx, time, c.state === 'hunt' || c.state === 'windup');
+  } else if (c.kind === 'eel') paintGulper(ctx, art.gulper, c, time, light, outline);
   else paintPrey(ctx, c, time, light, outline, art);
   ctx.restore();
 }

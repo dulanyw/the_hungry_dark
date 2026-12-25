@@ -36,10 +36,16 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 6 8 6 8-6M4 12l8 6 8-6"/></svg>
         <span>Descend</span>
       </button>
+      <div class="options">
       <button id="guide" type="button" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h2m2 0h2m2 0h2m2 0h2M5 12h2m2 0h2m2 0h2m2 0h2M8 15h8"/></svg>
         How to play
       </button>
+      <button id="settings" type="button" aria-haspopup="dialog" aria-controls="preferences">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h5m5 0h10M2 17h10m5 0h5"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>
+        Settings
+      </button>
+      </div>
       <div class="record">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12c0 6-1 12-6 12S6 9 6 3ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7m-4 3v5m-5 1h10"/></svg>
         Best score <b id="best">0</b>
@@ -53,6 +59,22 @@
       <path class="silent" d="m16 9 6 6m0-6-6 6"/>
     </svg>
   </button>
+  <dialog id="preferences" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">Settings</h2>
+    <form id="levels" method="dialog">
+      <fieldset>
+        <legend>Difficulty</legend>
+        <label><input type="radio" name="level" value="easy"><span>Easy<small>Large schools</small></span><b></b></label>
+        <label><input type="radio" name="level" value="normal"><span>Normal<small>Smaller schools</small></span><b></b></label>
+        <label><input type="radio" name="level" value="hard"><span>Hard<small>Scarce prey</small></span><b></b></label>
+      </fieldset>
+      <p>After a catch, prey return one at a time. Changes apply to your next dive.</p>
+      <div class="actions">
+        <button id="cancel" type="button">Cancel</button>
+        <button type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="instructions" aria-labelledby="how">
     <h2 id="how">How to play</h2>
     <p>Prey flee in the dark. Keep your lure lit to draw them close and bite. A scattering school can give away the eel. When the ripples turn amber, burst sideways.</p>

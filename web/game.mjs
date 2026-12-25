@@ -1,25 +1,35 @@
-import { EEL, FIELD, RULES, SPECIES, angleTo, between, clamp, distance } from './config.mjs';
+import { DIFFICULTY, EEL, FIELD, RULES, angleTo, between, clamp, difficultyKey, distance } from './config.mjs';
 import { spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
 import { createSwim, updateSwim, updateWake } from './swim.mjs';
 
-/** Seed a trench with a nearby feeding pocket and a more distant predator. */
-export function createGame() {
+/** Keep the initial feeding pocket distinct from the population scattered through the trench. */
+function solitaryPrey(player, counts) {
+  return Object.entries(counts).flatMap(([kind, count]) => Array.from({ length: count }, () => {
+    const fish = spawn(kind, between(80, FIELD.width - 80), between(80, FIELD.height - 80));
+    if (distance(player, fish) < RULES.preyRange) fish.y += RULES.preyRange * 2;
+    return fish;
+  }));
+}
+
+/** Each dive owns its food supply and replenishment clock, including while paused. */
+export function createGame(level = 'normal') {
+  const difficulty = difficultyKey(level);
+  const supply = DIFFICULTY[difficulty];
   const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0,
     angle: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, hurt: 0, noise: 0 };
-  const creatures = Object.entries(SPECIES).filter(([kind]) => kind !== 'lantern').flatMap(([kind, spec]) =>
-    Array.from({ length: spec.count }, () => spawn(kind, between(80, FIELD.width - 80), between(80, FIELD.height - 80))));
-  const eel = creatures.find(c => c.kind === 'eel');
   const bearing = between(-.62, .62) + (Math.random() < .5 ? Math.PI : 0);
-  eel.x = player.x + Math.cos(bearing) * EEL.stalkRadius;
-  eel.y = player.y + Math.sin(bearing) * EEL.stalkRadius;
+  const eel = spawn('eel', player.x + Math.cos(bearing) * EEL.stalkRadius, player.y + Math.sin(bearing) * EEL.stalkRadius);
   eel.angle = angleTo(eel, player);
-  creatures.push(...schools(player, bearing));
-  for (const [i, kind] of ['copepod', 'shrimp', 'squid', 'copepod', 'shrimp', 'squid'].entries()) {
-    const angle = i * Math.PI / 3 + .12;
+  const creatures = [...solitaryPrey(player, supply.solitary), eel, ...schools(player, bearing, supply)];
+  const smallPrey = Object.keys(supply.solitary);
+  for (let i = 0; i < supply.pocket; i++) {
+    const angle = i * Math.PI * 2 / supply.pocket + .12;
+    const kind = smallPrey[i % smallPrey.length];
     creatures.push(spawn(kind, player.x + Math.cos(angle) * (111 + i * 8), player.y + Math.sin(angle) * (111 + i * 8)));
   }
-  return { field: FIELD, player, creatures, swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
+  return { field: FIELD, player, creatures, difficulty, vacancies: [], nextSpawn: Infinity,
+    swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
     time: 0, biomass: 0, score: 0, death: '', feed: 0, lightMix: 0 };
 }
@@ -67,14 +77,27 @@ function bite(game) {
   p.energy = clamp(p.energy + target.food, 0, RULES.energy);
   game.biomass += target.mass;
   game.feed = .7;
-  const heading = p.angle + between(-1.65, 1.65);
-  const radius = between(185, 335);
-  const replacement = spawn(target.kind, clamp(p.x + Math.cos(heading) * radius, 75, FIELD.width - 75),
-    clamp(p.y + Math.sin(heading) * radius, 75, FIELD.height - 75));
-  replacement.school = target.school;
-  replacement.slot = target.slot;
-  game.creatures[game.creatures.indexOf(target)] = replacement;
+  if (!game.vacancies.length) game.nextSpawn = game.time + DIFFICULTY[game.difficulty].interval;
+  const { kind, school, schoolSize, slot } = target;
+  game.vacancies.push({ kind, school, schoolSize, slot });
+  game.creatures.splice(game.creatures.indexOf(target), 1);
   game.cells = indexCreatures(game.creatures);
+}
+
+/** Refill one vacancy per interval. Reflect off walls so even a corner spawn stays out of sight. */
+function replenish(game) {
+  if (game.time < game.nextSpawn) return;
+  const { player: p, field } = game;
+  const angle = p.angle + between(-1.8, 1.8);
+  const radius = RULES.preyRange + between(55, 125);
+  const dx = Math.cos(angle) * radius;
+  const dy = Math.sin(angle) * radius;
+  const x = p.x + (p.x + dx < 35 || p.x + dx > field.width - 35 ? -dx : dx);
+  const y = p.y + (p.y + dy < 35 || p.y + dy > field.height - 35 ? -dy : dy);
+  const vacancy = game.vacancies.shift();
+  const fish = spawn(vacancy.kind, x, y);
+  game.creatures.push({ ...fish, ...vacancy, angle: angleTo(fish, p) + between(-.52, .52) });
+  game.nextSpawn = game.vacancies.length ? game.time + DIFFICULTY[game.difficulty].interval : Infinity;
 }
 
 /** Advance simulation in seconds. Rendering and audio read the returned state. */
@@ -83,6 +106,7 @@ export function step(game, input, dt, updateSenses, camera) {
   game.time += dt;
   updatePlayer(game, input, dt);
   updateCreatures(game, dt, camera);
+  replenish(game);
   game.cells = indexCreatures(game.creatures);
   if (input.bite && game.player.energy > 0) bite(game);
   updateWake(game);

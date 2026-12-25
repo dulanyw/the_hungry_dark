@@ -3,6 +3,7 @@ import { bindInput } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
+import { DIFFICULTY, difficultyKey } from './config.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -11,6 +12,9 @@ const menu = get('menu');
 const hud = get('hud');
 const play = get('play');
 const guide = get('instructions');
+const settings = get('preferences');
+const levels = get('levels');
+const difficultyStorage = 'the-hungry-dark.difficulty';
 const pauseButton = get('pause');
 const energy = get('energy');
 const scoreKey = 'the-hungry-dark.high-score';
@@ -18,7 +22,8 @@ const soundKey = 'the-hungry-dark.sound';
 const soundButton = get('sound');
 const audio = createAudio(disableSound);
 let soundEnabled = readSound();
-let game = createGame();
+let difficulty = readDifficulty();
+let game = createGame(difficulty);
 let mode = 'title';
 let best = readBest();
 let lastFrame;
@@ -28,6 +33,27 @@ const input = bindInput(canvas, pauseGame);
 renderer.reset(game);
 reflectBest();
 reflectSound();
+
+/** Use Normal on a first visit or if local storage is unavailable. */
+function readDifficulty() {
+  try { return difficultyKey(localStorage.getItem(difficultyStorage)); } catch { return 'normal'; }
+}
+
+/** Restore the committed choice on each visit, including after Escape or Cancel. */
+function openSettings() {
+  for (const radio of levels.elements.level) {
+    radio.checked = radio.value === difficulty;
+    radio.parentElement.querySelector('b').textContent = '1 every ' + DIFFICULTY[radio.value].interval + 's';
+  }
+  settings.showModal();
+  levels.querySelector(':checked').focus();
+}
+
+/** Save for the next dive. The current run retains its population and spawn schedule. */
+function saveDifficulty() {
+  difficulty = difficultyKey(levels.elements.level.value);
+  try { localStorage.setItem(difficultyStorage, difficulty); } catch { /* Session only. */ }
+}
 
 /** Default to sound after Descend unless the player previously muted it. */
 function readSound() {
@@ -97,7 +123,7 @@ function updateHud() {
 /** Enter a run or continue the existing run after a pause. */
 function playGame() {
   if (mode !== 'paused') {
-    game = createGame();
+    game = createGame(difficulty);
     renderer.reset(game);
     updateHud();
   }
@@ -160,10 +186,13 @@ function frame(timestamp) {
 play.addEventListener('click', playGame);
 soundButton.addEventListener('click', toggleSound);
 get('guide').addEventListener('click', () => guide.showModal());
+get('settings').addEventListener('click', openSettings);
+get('cancel').addEventListener('click', () => settings.close());
+levels.addEventListener('submit', saveDifficulty);
 pauseButton.addEventListener('click', pauseGame);
 window.addEventListener('blur', pauseGame);
 window.addEventListener('keydown', event => {
   if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleSound();
-  if (!guide.open && mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
+  if (!guide.open && !settings.open && mode === 'paused' && event.code === 'Escape' && !event.repeat && !event.defaultPrevented) playGame();
 });
 requestAnimationFrame(frame);

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { EEL, PREY, RULES, distance } from '../web/config.mjs';
+import { DIFFICULTY, EEL, RULES, distance } from '../web/config.mjs';
+import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
 import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
@@ -115,10 +116,104 @@ test('a bite only eats prey within its cone and replenishes energy', () => {
   tick(game, { bite: true });
   assert.equal(game.biomass, 3);
   assert.ok(p.energy > 45);
-  assert.equal(game.creatures.length, 2);
+  assert.equal(game.creatures.length, 1);
+  assert.equal(game.vacancies.length, 1);
   assert.ok(game.score >= 54);
   tick(game, { bite: true });
   assert.equal(game.biomass, 3);
+});
+
+test('difficulty reduces both the feeding pocket and the wider population, keeping one eel', () => {
+  assert.equal(createGame().difficulty, 'normal');
+  assert.equal(createGame('constructor').difficulty, 'normal');
+  let lastCount = Infinity, lastNear = Infinity, lastInterval = 0;
+  for (const level of ['easy', 'normal', 'hard']) {
+    const game = createGame(level);
+    const supply = DIFFICULTY[level];
+    const prey = game.creatures.filter(c => c.food);
+    const near = prey.filter(c => distance(game.player, c) < RULES.preyRange);
+    assert.equal(game.creatures.filter(c => c.kind === 'eel').length, 1);
+    assert.equal(near.length, supply.schoolSize + supply.pocket);
+    assert.ok(prey.length < lastCount && near.length < lastNear && supply.interval > lastInterval);
+    lastCount = prey.length;
+    lastNear = near.length;
+    lastInterval = supply.interval;
+  }
+});
+
+test('catches replenish one at a time beyond sensory range even in a corner', () => {
+  for (const level of ['easy', 'normal', 'hard']) {
+    const game = createGame(level);
+    const p = game.player;
+    p.light = true;
+    game.creatures = [spawn('copepod', p.x + 44, p.y), spawn('shrimp', p.x + 58, p.y)];
+    game.cells = indexCreatures(game.creatures);
+    tick(game, { bite: true });
+    const interval = DIFFICULTY[level].interval;
+    assert.equal(game.nextSpawn, game.time + interval);
+    for (let i = 0; i < 25; i++) tick(game);
+    tick(game, { bite: true });
+    assert.equal(game.creatures.length, 0);
+    assert.equal(game.vacancies.length, 2);
+    assert.equal(createGame(level).vacancies.length, 0);
+    p.x = p.y = 35;
+    p.angle = -Math.PI * .75;
+    for (const kind of ['copepod', 'shrimp']) {
+      game.time = game.nextSpawn - .025;
+      tick(game);
+      const count = game.creatures.length;
+      tick(game);
+      assert.equal(game.creatures.length, count + 1);
+      const replacement = game.creatures.at(-1);
+      assert.equal(replacement.kind, kind);
+      assert.ok(distance(p, replacement) > RULES.preyRange);
+      assert.ok(replacement.x >= 35 && replacement.y >= 35);
+      assert.equal(game.nextSpawn, count ? Infinity : game.time + interval);
+    }
+    assert.equal(game.vacancies.length, 0);
+  }
+});
+
+test('the eel opens during the amber warning, holds through the charge and snaps after contact', () => {
+  const game = createGame();
+  const eel = spawn('eel', game.player.x + EEL.stalkRadius, game.player.y);
+  game.creatures = [eel];
+  const rest = gape(eel, game.time);
+  assert.ok(rest < .2);
+  eel.exposure = eel.threshold;
+  tick(game);
+  assert.ok(game.threat.hunting);
+  for (let i = 0; i < 37; i++) tick(game);
+  const halfway = gape(eel, game.time);
+  assert.ok(halfway > .4 && halfway < .8);
+  for (let i = 0; i < 45; i++) tick(game);
+  assert.equal(eel.state, 'hunt');
+  assert.equal(gape(eel, game.time), 1);
+  for (let i = 0; i < 80 && eel.state === 'hunt'; i++) tick(game);
+  assert.ok(game.player.hurt > 0);
+  assert.equal(gape(eel, game.time), 1);
+  for (let i = 0; i < 12; i++) tick(game);
+  assert.ok(gape(eel, game.time) < .01);
+});
+
+test('the eel body wave advances without stretching or moving the neck anchor', () => {
+  const game = createGame();
+  const eel = game.creatures.find(c => c.kind === 'eel');
+  game.creatures = [eel];
+  const initial = spine(eel);
+  let travel = 0;
+  for (let i = 0; i < 150; i++) {
+    tick(game);
+    const joints = spine(eel);
+    assert.deepEqual(joints[0], initial[0]);
+    travel = Math.max(travel, distance(initial.at(-1), joints.at(-1)));
+    for (let j = 1; j < joints.length; j++) {
+      const a = joints[j - 1], b = joints[j];
+      const length = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      assert.ok(Math.abs(length - 40) < 1e-6);
+    }
+  }
+  assert.ok(travel > 70);
 });
 
 test('every species flees the unlit angler, takes the bait and bolts when the lamp goes out', () => {
@@ -156,7 +251,7 @@ test('a near pass splits the lanternfish school in darkness before the first att
   eel.nextCue = .5;
   for (let i = 0; i < 35; i++) tick(game);
   assert.equal(eel.state, 'stalk');
-  assert.equal(school.length, PREY.schoolSize);
+  assert.equal(school.length, DIFFICULTY.normal.schoolSize);
   assert.ok(school.every(c => c.state === 'scatter'));
   assert.ok(school.some(c => visibility(game, c).outline > .25));
   assert.ok(school.some(c => c.trail.some(mark => mark.scatter)));

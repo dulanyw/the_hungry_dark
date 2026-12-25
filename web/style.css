@@ -91,7 +91,30 @@ svg { width: 1.45em; height: 1.45em; fill: none; stroke: currentColor; stroke-wi
 #play::after { right: -.2em }
 #play svg { width: 1.2em; height: 1.2em; color: var(--aqua); margin-left: -.3em }
 #play:hover, form button:hover { background-color: #37a3ab; box-shadow: 0 0 35px #30f2f03d }
-#guide { margin-top: .95em }
+.options { display: flex; flex-wrap: wrap; justify-content: center; margin-top: .95em }
+.options button { font-size: clamp(11px, .91vw, 15px); letter-spacing: .13em }
+#levels fieldset { padding: 0; margin: 1.65rem 0 0; border: 0; min-width: 0 }
+#levels legend {
+  color: #9dc1cc; text-transform: uppercase; letter-spacing: .23em; font-size: .75rem;
+  margin: 0 auto .8rem;
+}
+#levels label {
+  display: flex; align-items: center; gap: .85rem; padding: .9rem; margin: .45rem 0;
+  text-align: left; cursor: pointer; border: 1px solid #84cfdb35; background: #04172080;
+}
+#levels label:has(:checked) {
+  border-color: #70d2cb; color: var(--aqua); background: linear-gradient(100deg,#154150,#09242f);
+}
+#levels label:hover { border-color: #a6deda }
+#levels input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--aqua) }
+#levels label:has(:focus-visible) { outline: 2px solid var(--aqua); outline-offset: 3px }
+#levels span { font: 1.24rem var(--serif); letter-spacing: .05em }
+#levels small { display: block; font: .83rem "Segoe UI", sans-serif; letter-spacing: 0; color: #a4c2cb; margin-top: .15rem }
+#levels b { margin-left: auto; font-size: .85rem; font-weight: 500; white-space: nowrap }
+#levels p { font-size: .91rem; margin: .9rem auto 1.35rem }
+.actions { display: flex; gap: .8rem }
+.actions button { flex: 1; width: auto; min-height: 44px; font-size: 1rem }
+#cancel { border-color: #84cfdb52; background: transparent; box-shadow: none }
 .record {
   color: #90b2bf;
   letter-spacing: .15em;
@@ -151,7 +174,7 @@ progress::-moz-progress-bar { background: currentColor }
   main[data-mode=title] { align-items: end; background: linear-gradient(transparent 33%,#000713a3 54%,#010611fa 89%) }
   .panel { --size: min(14vw, 8vh); width: 100%; margin: 0; padding-bottom: 5vh }
   .record { margin-top: 2vh }
-  #guide { margin-top: .55em }
+  .options { margin-top: .55em }
 }
 @media (max-width: 620px) {
   header { letter-spacing: .07em; grid-template-columns: auto 1fr auto }
@@ -162,6 +185,6 @@ progress::-moz-progress-bar { background: currentColor }
 @media (max-height: 540px) and (orientation: landscape) {
   .panel { padding-block: .6rem }
   .record { margin-top: .5em }
-  #guide { margin-top: .2em }
+  .options { margin-top: .2em }
   #play { min-height: 40px; padding: .55em; width: 185px }
 }

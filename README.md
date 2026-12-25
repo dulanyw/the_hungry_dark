@@ -16,9 +16,21 @@ Watch the schools. A close pass from the gulper eel can send them scattering, le
 
 Biomass and survival time contribute to your score, and the game saves your best completed run in your browser.
 
+## Difficulty
+
+Open **Settings** on the title, pause or end screen. The browser remembers your selection for the next dive. The current dive keeps its original difficulty.
+
+| Difficulty | Prey initially within sensing range | Replacement interval |
+| --- | ---: | ---: |
+| Easy | 12 | 3 seconds |
+| Normal (default) | 7 | 8 seconds |
+| Hard | 4 | 15 seconds |
+
+Prey also become scarcer across the trench at higher difficulties. After a catch, replacements arrive outside sensing range, one per interval until the population recovers. Pausing stops the clock. Eel damage, attack timing and energy costs stay the same.
+
 ## Listen
 
-Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the cry rises and the ripples turn amber, burst sideways. The eel commits to a straight lunge and retreats after one pass.
+Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, burst sideways. The eel commits to a straight lunge and retreats after one pass.
 
 Press M or use the speaker button to toggle sound. Your browser remembers the setting.
 

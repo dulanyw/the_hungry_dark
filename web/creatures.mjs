@@ -12,22 +12,21 @@ export function spawn(kind, x, y) {
 }
 
 /** Place loose, staggered shoals. The first crosses the eel's approach at the start of a dive. */
-export function schools(player, bearing) {
+export function schools(player, bearing, { groups, schoolSize }) {
   const fish = [];
-  while (fish.length < SPECIES.lantern.count) {
-    const first = fish.length === 0;
-    const sector = bearing + fish.length / PREY.schoolSize * 2.4;
+  for (let id = 0; id < groups; id++) {
+    const first = id === 0;
+    const sector = bearing + id * 2.4;
     const heading = first ? bearing : sector + Math.PI + between(-.38, .38);
-    const radius = first ? 116 : 310 + fish.length * 15;
+    const radius = first ? 116 : 310 + id * 90;
     const center = { x: player.x + Math.cos(sector) * radius, y: player.y + Math.sin(sector) * radius };
-    const id = fish.length;
-    for (let i = 0; i < PREY.schoolSize && fish.length < SPECIES.lantern.count; i++) {
-      const slot = i - (PREY.schoolSize - 1) / 2;
+    for (let i = 0; i < schoolSize; i++) {
+      const slot = i - (schoolSize - 1) / 2;
       const across = slot * PREY.spacing;
       const along = (i % 2 ? 16 : -16) + between(-5, 5);
       const member = spawn('lantern', center.x + Math.cos(heading) * along - Math.sin(heading) * across,
         center.y + Math.sin(heading) * along + Math.cos(heading) * across);
-      fish.push({ ...member, school: id, slot, angle: heading });
+      fish.push({ ...member, school: id, schoolSize, slot, angle: heading });
     }
   }
   return fish;
@@ -88,8 +87,8 @@ function shoalVelocity(c, cells) {
     x += (c.x - other.x) * repel;
     y += (c.y - other.y) * repel;
     if (c.school !== undefined && c.school === other.school && c.state !== 'curious') {
-      x += ((other.x - c.x) * .28 + other.vx * .18) / PREY.schoolSize;
-      y += ((other.y - c.y) * .28 + other.vy * .18) / PREY.schoolSize;
+      x += ((other.x - c.x) * .28 + other.vx * .18) / c.schoolSize;
+      y += ((other.y - c.y) * .28 + other.vy * .18) / c.schoolSize;
     }
   }
   return { x, y };
@@ -147,7 +146,7 @@ function intention(c, game) {
   // Passing shoals cruise through the outer water, well beyond the angler's senses.
   // Once close enough to sense the angler, the flee and lure rules above take over.
   if (c.school !== undefined) {
-    const cross = c.school % (2 * PREY.schoolSize) ? 1 : -1;
+    const cross = c.school % 2 ? 1 : -1;
     const course = angleTo(c, p) + cross * Math.asin(Math.min(1, PREY.fleeRadius / gap));
     const heading = gap > 365 ? course : c.angle + .05 * Math.sin(game.time + c.school);
     return { state: 'wander', heading, speed: c.speed };

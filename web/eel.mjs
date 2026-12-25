@@ -10,6 +10,8 @@ export function beginStalk(eel, time) {
   eel.threshold = between(EEL.exposureMin, EEL.exposureMax);
   eel.cueAt = -Infinity;
   eel.nextCue = time + between(1.6, 2.7);
+  eel.stroke = eel.phase;
+  eel.power = .2;
 }
 
 /** Curve away from trench walls instead of trying to circle through stone. */
@@ -94,6 +96,7 @@ function strike(eel, game, dt) {
     return;
   }
   eel.state = 'recover';
+  eel.snapAt = game.time;
   eel.exitExposure = Math.max(.62, game.lightMix, .88 - distance(eel, p) / 485);
   eel.vx = Math.cos(eel.angle) * EEL.exitSpeed;
   eel.vy = Math.sin(eel.angle) * EEL.exitSpeed;
@@ -132,6 +135,10 @@ function returnAtDepth(eel, game, dt) {
 
 /** Advance one predator phase per simulation step without timers tied to wall time. */
 export function updateEel(eel, game, dt, camera) {
+  const rushing = eel.state === 'hunt' || eel.state === 'recover';
+  const effort = rushing ? 1 : eel.state === 'windup' ? .54 : clamp(Math.hypot(eel.vx, eel.vy) / 340, .18, .46);
+  eel.power += (effort - eel.power) * (1 - Math.exp(-7 * dt));
+  eel.stroke += dt * (1.65 + 5.4 * eel.power);
   switch (eel.state) {
     case 'stalk': return stalk(eel, game, dt);
     case 'windup': return windup(eel, game, dt);
