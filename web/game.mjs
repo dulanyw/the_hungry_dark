@@ -1,6 +1,7 @@
 import { EEL, FIELD, RULES, SPECIES, angleTo, between, clamp, distance } from './config.mjs';
 import { spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
+import { createSwim, updateSwim, updateWake } from './swim.mjs';
 
 /** Seed a trench with a nearby feeding pocket and a more distant predator. */
 export function createGame() {
@@ -18,7 +19,7 @@ export function createGame() {
     const angle = i * Math.PI / 3 + .12;
     creatures.push(spawn(kind, player.x + Math.cos(angle) * (111 + i * 8), player.y + Math.sin(angle) * (111 + i * 8)));
   }
-  return { field: FIELD, player, creatures, lure: { x: player.x + RULES.lureRadius, y: player.y },
+  return { field: FIELD, player, creatures, swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
     time: 0, biomass: 0, score: 0, death: '', feed: 0, lightMix: 0 };
 }
@@ -36,16 +37,8 @@ function updatePlayer(game, input, dt) {
   if (Math.abs(horizontal) > .04) p.facing = Math.sign(horizontal);
   if (input.toggle) p.light = !p.light;
 
-  const target = { x: p.x + Math.cos(p.angle) * RULES.lureRadius, y: p.y + Math.sin(p.angle) * RULES.lureRadius };
-  const easing = 1 - Math.exp(-18 * dt);
-  game.lure.x += (target.x - game.lure.x) * easing;
-  game.lure.y += (target.y - game.lure.y) * easing;
-  const gap = distance(game.lure, p);
-  if (gap > RULES.lureRadius) {
-    game.lure.x = p.x + (game.lure.x - p.x) * RULES.lureRadius / gap;
-    game.lure.y = p.y + (game.lure.y - p.y) * RULES.lureRadius / gap;
-  }
   p.noise = clamp(Math.hypot(p.vx, p.vy) / 194, 0, 1);
+  updateSwim(game, input, dt);
   p.energy -= dt * (RULES.rest + p.noise * RULES.swim + (input.burst ? p.noise * RULES.burst : 0) + (p.light ? RULES.lamp : 0));
   p.bite = Math.max(0, p.bite - dt);
   p.hurt = Math.max(0, p.hurt - dt);
@@ -92,6 +85,7 @@ export function step(game, input, dt, updateSenses, camera) {
   updateCreatures(game, dt, camera);
   game.cells = indexCreatures(game.creatures);
   if (input.bite && game.player.energy > 0) bite(game);
+  updateWake(game);
   updateSenses(game, dt);
   game.score = Math.floor(game.time) + game.biomass * 18;
   if (game.player.energy <= 0) {

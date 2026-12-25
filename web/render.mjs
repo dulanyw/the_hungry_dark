@@ -1,5 +1,6 @@
 import { RULES, FIELD, between, clamp } from './config.mjs';
 import { visibility } from './senses.mjs';
+import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintReef } from './ocean.mjs';
 
@@ -95,21 +96,19 @@ function illuminate(ctx, game) {
   ctx.restore();
 }
 
-/** Stream fine bubbles off the body in the direction opposite to actual swimming. */
-function paintWake(ctx, player, time) {
-  if (player.noise < .1) return;
+/** Let each eddy drift and rise independently of the fish's current heading. */
+function paintWake(ctx, game) {
   ctx.save();
-  ctx.translate(player.x, player.y);
-  ctx.rotate(Math.atan2(player.vy, player.vx));
   ctx.strokeStyle = '#a5e8ef';
   ctx.lineWidth = .55;
-  for (let i = 0; i < 33; i++) {
-    const age = (time * 1.55 + i * .38197) % 1;
-    const x = -20 - age * player.noise * 135;
-    const y = (12 + age * 29) * Math.sin(i * 42) + 4 * Math.sin(i + age * 7);
-    ctx.globalAlpha = Math.sin(age * Math.PI) * player.noise * .54;
+  for (const bubble of game.swim.wake) {
+    const dt = game.time - bubble.at;
+    const age = dt / WAKE_LIFE;
+    const x = bubble.x + bubble.vx * dt;
+    const y = bubble.y + bubble.vy * dt - 16 * dt * dt;
+    ctx.globalAlpha = Math.sin(age * Math.PI) * bubble.strength * .54;
     ctx.beginPath();
-    ctx.arc(x, y, .4 + i % 5 * .28, 0, TAU);
+    ctx.arc(x, y, bubble.radius * (.8 + age * .55), 0, TAU);
     ctx.stroke();
   }
   ctx.restore();
@@ -147,9 +146,14 @@ function paintBulb(ctx, game) {
   ctx.globalCompositeOperation = 'lighter';
   glow(ctx, lure.x, lure.y, 19, '#80ffef', .09 + pulse * lightMix);
   glow(ctx, lure.x, lure.y, 8, '#beffef', .19 + pulse * lightMix);
-  ctx.fillStyle = game.player.light ? '#efffff' : '#73adae';
+  const radius = 2.6 + (1.6 + pulse * .6) * lightMix;
+  const core = ctx.createRadialGradient(lure.x - .8, lure.y - .9, .1, lure.x, lure.y, radius);
+  core.addColorStop(0, '#f3ffff');
+  core.addColorStop(.58, game.player.light ? '#a5fff5' : '#50909d');
+  core.addColorStop(1, game.player.light ? '#1eb4ca' : '#1f485e');
+  ctx.fillStyle = core;
   ctx.beginPath();
-  ctx.arc(lure.x, lure.y, 2.25 + 2 * lightMix, 0, TAU);
+  ctx.ellipse(lure.x, lure.y, radius * .93, radius * 1.12, game.swim.pitch * game.swim.facing, 0, TAU);
   ctx.fill();
   ctx.restore();
 }
@@ -200,9 +204,9 @@ function paintWorld(ctx, view, game, gardens, art, dt, intensity) {
   paintReef(ctx, game, gardens, dt);
   if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
   illuminate(ctx, game);
-  paintWake(ctx, game.player, game.time);
+  paintWake(ctx, game);
   paintSenses(ctx, game, view, art);
-  paintAngler(ctx, game);
+  paintAngler(ctx, game, art.angler);
   paintBulb(ctx, game);
   paintBite(ctx, game);
   ctx.restore();

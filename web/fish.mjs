@@ -1,13 +1,10 @@
 import { EEL, RULES, clamp } from './config.mjs';
 import { glow } from './ocean.mjs';
+import { fishPose } from './swim.mjs';
+import { loadAngler, paintRig } from './angler.mjs';
+export { fishPose };
 
 const TAU = 2 * Math.PI;
-
-/** Mirror the local x axis, retaining a dorsal side above the mouth even on steep dives. */
-export function fishPose(angle, facing = Math.cos(angle) < 0 ? -1 : 1) {
-  const pitch = Math.atan2(Math.sin(angle), Math.abs(Math.cos(angle)));
-  return { facing, pitch: clamp(pitch, -1.22, 1.22) };
-}
 
 /** Draw a local ellipse, using the current transform and opacity. */
 function spot(ctx, x, y, r, color, height = r) {
@@ -131,7 +128,8 @@ function angler(ctx, p, time, light) {
 }
 
 /** Reflect the lure endpoint into the upright body frame so its stalk stays attached. */
-export function paintAngler(ctx, game) {
+export function paintAngler(ctx, game, art) {
+  if (art.body) return paintRig(ctx, game, art);
   const p = game.player;
   const pose = fishPose(p.angle, p.facing);
   const dx = (game.lure.x - p.x) * pose.facing;
@@ -256,7 +254,7 @@ function fallbackPrey(ctx, c, time) {
 /** Cache a small full-color atlas and its moonlit silhouette at the largest useful display scale. */
 export function loadSeaLife() {
   const image = new Image();
-  const art = { gulper: loadGulper() };
+  const art = { gulper: loadGulper(), angler: loadAngler() };
   image.onload = () => {
     const plate = document.createElement('canvas');
     plate.width = 768;

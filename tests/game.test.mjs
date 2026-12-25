@@ -6,6 +6,7 @@ import { EEL, PREY, RULES, distance } from '../web/config.mjs';
 import { indexCreatures } from '../web/physics.mjs';
 import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
+import { bodyPose, localPoint, tailJoints, worldPoint } from '../web/swim.mjs';
 
 const idle = { x: 0, y: 0, aim: null, burst: false, bite: false, toggle: false };
 
@@ -45,6 +46,64 @@ test('light and burst swimming spend more energy than resting', () => {
   assert.ok(burst.player.energy < dark.player.energy);
   assert.ok(burst.player.x > dark.player.x);
   assert.ok(Math.hypot(burst.lure.x - burst.player.x, burst.lure.y - burst.player.y) <= RULES.lureRadius + .001);
+});
+
+test('tail strokes accelerate under thrust, hold bone length and coast to rest', () => {
+  const game = createGame();
+  game.creatures = [];
+  const spans = [];
+  for (const actions of [{}, { x: 1 }, { x: 1, burst: true }]) {
+    let totalPhase = 0;
+    let maxSweep = 0;
+    for (let i = 0; i < 120; i++) {
+      const before = game.swim.phase;
+      tick(game, actions);
+      const turn = Math.PI * 2;
+      totalPhase += (game.swim.phase - before + turn) % turn;
+      const joints = tailJoints(game.swim);
+      maxSweep = Math.max(maxSweep, Math.abs(joints.at(-1).z));
+      let length = 0;
+      for (let k = 1; k < joints.length; k++) {
+        const a = joints[k - 1], b = joints[k];
+        length += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+      }
+      assert.ok(Math.abs(length - 20) < 1e-8);
+    }
+    spans.push({ totalPhase, maxSweep });
+  }
+  for (const key of ['totalPhase', 'maxSweep']) {
+    assert.ok(spans[0][key] < spans[1][key] && spans[1][key] < spans[2][key]);
+  }
+  const bubble = game.swim.wake.at(-1);
+  const initial = { ...bubble };
+  tick(game, { aim: { x: 0, y: game.player.y } });
+  assert.equal(game.swim.facing, -1);
+  assert.deepEqual(bubble, initial);
+  assert.ok(game.swim.brake > .05);
+  for (let i = 0; i < 130; i++) tick(game);
+  assert.ok(game.swim.drive < .01);
+  assert.equal(game.swim.wake.length, 0);
+});
+
+test('the moving bulb tracks the lit point through steep turns, flips and bites at different frame rates', () => {
+  for (const rate of [25, 60, 144]) {
+    const game = createGame();
+    game.creatures = [];
+    const p = game.player;
+    for (let i = 0; i < rate * 3; i++) {
+      const angle = i / rate * 4 + (i >= rate ? Math.PI : 0);
+      const aim = { x: p.x + Math.cos(angle) * 100, y: p.y + Math.sin(angle) * 100 };
+      tick(game, { aim, y: 1, burst: true, bite: i % rate === 0 }, 1 / rate);
+      const pose = bodyPose(game);
+      const local = localPoint(pose, game.lure);
+      assert.ok(Math.cos(pose.pitch) > 0);
+      assert.ok(local.x > 20);
+      assert.ok(distance(p, game.lure) <= RULES.lureRadius + 1e-6);
+      assert.ok(distance(worldPoint(pose, local), game.lure) < 1e-6);
+    }
+    assert.ok(Math.abs(game.swim.sway) > 1);
+    assert.ok(game.swim.drag > 1);
+  }
 });
 
 test('a bite only eats prey within its cone and replenishes energy', () => {
