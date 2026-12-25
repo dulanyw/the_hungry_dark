@@ -15,9 +15,11 @@ export function heartbeatTarget(game) {
   const danger = Math.max(warning, threat?.hunting ? .72 : 0, presence, nearby);
   const energy = clamp(player.energy / RULES.energy, 0, 1);
   const hunger = (1 - energy) ** 4;
-  const critical = clamp((.22 - energy) / .12, 0, 1);
+  const critical = clamp((.22 - energy) / (.22 - HEART.criticalAt), 0, 1);
+  // Ease into the same racing rhythm as a point-blank strike, even in empty water.
+  const urgency = Math.max(danger, critical ** 2);
   return {
-    bpm: HEART.rest + 102 * danger + (26 * hunger + 20 * critical) * (1 - .55 * danger),
+    bpm: HEART.rest + 102 * urgency + (26 * hunger + 20 * critical) * (1 - .55 * urgency),
     volume: HEART.gain + .10 * danger + .85 * hunger + .59 * critical,
     masking: .68 * critical
   };

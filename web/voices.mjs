@@ -137,6 +137,55 @@ function heartbeat(context) {
   return buffer;
 }
 
+/** Make a dry toggle from a spring tick and a heavier stop, with no pitch sweep. */
+function switchClick(context, on) {
+  const buffer = context.createBuffer(1, RATE * .072, RATE);
+  const samples = buffer.getChannelData(0);
+  const stop = on ? .014 : .021;
+  const spring = on ? 3750 : 2680;
+  const housing = on ? 970 : 610;
+  stroke(samples, 0, .013, spring, spring, .84, .98);
+  stroke(samples, stop, .023, 2180, 2180, 1.1, .94);
+  stroke(samples, stop, .049, housing, housing, .86, .74);
+  stroke(samples, stop + .006, .012, 4200, 4200, .36, 1);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(1.6 * samples[i]);
+  return buffer;
+}
+
+/** Layer staggered fractures over a blunt impact and a wet, bubbling crush.
+ * Seed each burst independently so the crackle never turns into a pitched buzz.
+ */
+function jawCrunch(context) {
+  const buffer = context.createBuffer(1, RATE * .72, RATE);
+  const samples = buffer.getChannelData(0);
+  const noise = noiseSource(4737);
+  const gristle = resonance(760, 640);
+  const pulp = resonance(245, 190);
+  stroke(samples, 0, .045, 3450, 1740, 1.2, .98);
+  stroke(samples, .002, .14, 525, 135, 1.05, .79);
+  stroke(samples, .008, .48, 147, 44, 1.12, .28);
+  // Sharp splinters arrive in clusters. Rounder pops trail behind the initial break.
+  for (const at of [0, .028, .077, .137, .23]) {
+    for (let i = 0; i < 7; i++) {
+      const hz = 2420 + 1620 * noise();
+      stroke(samples, at + .012 * (1 + noise()), .026 + .016 * noise(),
+        hz, hz * .65, .69 * Math.exp(-at * 5), .96);
+    }
+  }
+  for (let i = 0; i < 30; i++) {
+    const at = .056 + .205 * (1 + noise());
+    const hz = 490 + 298 * noise();
+    stroke(samples, at, .073 + .039 * noise(), hz, hz * 1.85, .54 * Math.exp(-at * 4), .45);
+  }
+  for (let i = 0; i < samples.length; i++) {
+    const t = i / RATE;
+    const crush = (.63 * pulp(noise()) + .4 * gristle(noise())) * (1 + .46 * Math.sin(t * 79));
+    const envelope = Math.min(1, t * 90) * (1 - i / samples.length) ** 3;
+    samples[i] = Math.tanh(1.42 * (samples[i] + envelope * crush));
+  }
+  return buffer;
+}
+
 /** A hard beater drops into a sustained sub-bass note. Its octave carries on smaller speakers. */
 function thump(t) {
   // Integrate two falling pitches so the fast strike and long tail remain phase continuous.
@@ -182,12 +231,8 @@ export function createVoices(context) {
     lantern: [[0, .19, 335, 510, .44, .47], [.086, .13, 460, 320, .31, .58]],
     squid: [[0, .48, 730, 175, .58, .97]],
     pressure: [[0, 1.36, 112, 37, .85, .43], [.17, .85, 286, 64, .48, .8]],
-    lightOn: [[0, .32, 275, 965, .38, .27], [.08, .19, 620, 1520, .23, .32]],
-    lightOff: [[0, .3, 690, 108, .42, .45]],
     bite: [[0, .12, 1280, 280, .78, .9], [.034, .23, 195, 60, .66, .34]],
     feed: [[0, .32, 151, 54, .83, .55], [.08, .18, 320, 590, .35, .38]],
-    crunch: [[0, .088, 1910, 252, .93, .86], [.023, .39, 475, 78, 1, .86],
-      [.04, .85, 113, 32, .96, .27], [.088, .16, 1560, 311, .59, .96]],
     rush: [[0, .46, 202, 56, .92, .67], [.03, .34, 1200, 243, .62, .97]],
     reverse: [[0, 1.35, 68, 362, .55, .48]]
   };
@@ -196,6 +241,9 @@ export function createVoices(context) {
     eel: loop(context, 9, 1, throat),
     cry: huntingCry(context),
     heart: heartbeat(context),
+    lightOn: switchClick(context, true),
+    lightOff: switchClick(context, false),
+    crunch: jawCrunch(context),
     sting: deathSting(context)
   };
   for (const [name, strokes] of Object.entries(effects)) {
@@ -205,10 +253,7 @@ export function createVoices(context) {
     voices[name] = buffer;
   }
   voices.reverse.getChannelData(0).reverse();
-  voices.rush.getChannelData(0).reverse();
-  for (const voice of [voices.crunch, voices.rush]) {
-    const samples = voice.getChannelData(0);
-    for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(samples[i]);
-  }
+  const rush = voices.rush.getChannelData(0).reverse();
+  for (let i = 0; i < rush.length; i++) rush[i] = Math.tanh(rush[i]);
   return voices;
 }

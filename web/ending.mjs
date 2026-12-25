@@ -11,7 +11,7 @@ function ease(age, start, end) {
 export function closure(age) {
   const hit = CAPTURE.crunchAt;
   return .74 * ease(age, CAPTURE.closeAt, hit) - .14 * ease(age, hit, hit + .14)
-    + .4 * ease(age, hit + .25, hit + .43);
+    + .4 * ease(age, hit + .25, CAPTURE.sealAt);
 }
 
 /** Choose the scene length separately from the shared black hold. */
@@ -80,32 +80,34 @@ export function beginStarvation(game) {
   return { kind: 'starvation', age: 0, bubbles, direction, phase: eel?.phase ?? 0 };
 }
 
-/** Drive the eel across the actual visible width. Its open mouth brakes at the angler,
- * then the locked jaws haul the limp body beyond the far edge, followed by the whole tail.
+/** Cross the angler at full speed. Allow room on both sides for the nose to enter
+ * and the tail to clear the view, even if the fish drifted while losing strength.
  */
 export function ambushPose(game, dying, halfWidth) {
   const { age, direction, phase } = game.ending;
   const { rushAt, grabAt, crunchAt, fadeAt } = STARVATION;
   if (age < rushAt || age >= fadeAt) return null;
   const p = dying.player;
-  const start = game.player.x - direction * (halfWidth + 100);
-  const exit = game.player.x + direction * (halfWidth + EEL.width);
+  const drift = direction * (p.x - game.player.x);
+  const speed = Math.max((halfWidth + 100 + drift) / (grabAt - rushAt),
+    (halfWidth + EEL.width - drift) / (fadeAt - grabAt));
+  const travel = age - grabAt;
   const approach = clamp((age - rushAt) / (grabAt - rushAt), 0, 1);
   const close = ease(age, grabAt, crunchAt);
-  const drag = clamp((age - crunchAt) / (fadeAt - crunchAt), 0, 1);
-  const haul = drag * drag * (2 - drag);
-  const x = p.x + (start - p.x) * (1 - approach) ** 1.2 + (exit - p.x) * haul;
-  const y = p.y + 48 * (1 - approach) - 76 * haul;
-  const tilt = -.1 - .09 * Math.sin(haul * Math.PI);
+  const haul = Math.max(0, travel) / (fadeAt - grabAt);
+  const tilt = -.1;
+  const position = t => ({ x: p.x + direction * speed * t, y: p.y + Math.tan(tilt) * speed * t });
+  const { x, y } = position(travel);
   // The jaws recoil against the body after the snap, leaving it visible between the teeth.
-  const recoil = ease(age, crunchAt, crunchAt + .14);
+  const recoil = ease(age, crunchAt, crunchAt + .085);
   const predator = { kind: 'eel', state: 'ambush', x, y, phase, power: 1,
     angle: direction > 0 ? tilt : Math.PI - tilt, stroke: phase + 9 * (age - rushAt),
     open: 1 - .84 * close + .26 * recoil };
   const mouth = worldPoint({ x, y, facing: direction, pitch: tilt + EEL.headTilt * (1 - predator.open) },
     { x: 25, y: -14 });
-  const victim = { x: p.x + (mouth.x - p.x) * close, y: p.y + (mouth.y - p.y) * close };
-  return { predator, victim, close, haul, approach };
+  // The body moves with the mouth immediately, before the teeth have finished closing.
+  const victim = travel < 0 ? p : { x: x + (mouth.x - x) * close, y: y + (mouth.y - y) * close };
+  return { predator, victim, close, haul, approach, impact: position(crunchAt - grabAt) };
 }
 
 /** Compute the moving bite center in the mirrored jaw frame for all approach angles. */

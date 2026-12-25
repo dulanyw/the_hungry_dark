@@ -350,7 +350,7 @@ function paintStarvation(ctx, view, game, dying, art, reduced) {
   ctx.translate(-p.x, -p.y);
   if (shot) {
     paintBiteLayers(ctx, game, art, shot, dying);
-    ctx.translate(dying.player.x, dying.player.y);
+    ctx.translate(shot.impact.x, shot.impact.y);
     paintImpact(ctx, age - STARVATION.crunchAt);
     ctx.restore();
     return;

@@ -15,17 +15,17 @@ export const EEL = {
 };
 export const BLACKOUT = 1.28;
 export const HEART = {
-  rest: 52, gain: .17, second: .163, tunnelAt: .55,
+  rest: 52, gain: .17, second: .163, tunnelAt: .55, criticalAt: .10,
   last: [{ at: .46, rate: .9, strength: .96 }, { at: 1.37, rate: .75, strength: .48 }]
 };
-export const CAPTURE = { closeAt: .32, crunchAt: .5, fadeAt: .9, fadeDuration: 1.5 };
+export const CAPTURE = { closeAt: .32, crunchAt: .5, sealAt: .93, fadeAt: .9, fadeDuration: 1.5 };
 const stillAt = 2.2;
 const rushAt = stillAt + 3;
 const grabAt = rushAt + .38;
-const crunchAt = grabAt + .18;
+const crunchAt = grabAt + .085;
 export const STARVATION = {
   stillAt, lastGlimmer: 1.86, rushAt, grabAt, crunchAt,
-  fadeAt: crunchAt + 1.25, fadeDuration: .62
+  fadeAt: grabAt + .68, fadeDuration: .62
 };
 export const DIFFICULTY = {
   easy:   { groups: 6, schoolSize: 6, pocket: 6, solitary: { copepod: 27, shrimp: 20, squid: 14 }, interval: 3 },

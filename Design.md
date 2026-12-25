@@ -30,11 +30,11 @@ A single energy bar governs the player's survival and abilities.
 - Biting consumes a small amount of energy.
 - Successfully consuming prey replenishes energy.
 - Larger or rarer prey provide greater energy restoration.
-- A quiet heartbeat quickens at the sound of the eel and races at close range. Hunger makes it louder and more insistent until it dominates the soundscape below 10% energy.
+- A quiet heartbeat quickens at the sound of the eel and races at close range. Hunger makes it louder and more insistent. Below 10% energy it races at the same pace as a close strike, even in empty water.
 - The edges of the view pulse dim red in time with the two heart sounds. Below 55% energy, peripheral vision gradually narrows until the angler feeds. Reduced motion suppresses the pulse.
-- At zero energy the dive ends. The angler slows to a stop, its lure flickers out and the last two heartbeats fade. It hangs motionless for three seconds before the eel strikes from the edge of the screen and drags it away.
+- At zero energy the dive ends. The angler slows to a stop, its lure flickers out and the last two heartbeats fade. It hangs motionless for three seconds before the eel scoops it up in one uninterrupted pass at full speed.
 - A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws.
-- In both endings the angler sits between the near and far rows of teeth. The scene fades to black and holds for 1.28 seconds before the illustrated red Game Over title lands with a heavy bass impact.
+- In both endings the angler sits between the near and far rows of teeth. Each jaw closure produces a wet crunch. The scene fades to black and holds for 1.28 seconds before the illustrated red Game Over title lands with a heavy bass impact.
 
 Remaining stationary with the lure extinguished is the most energy-efficient state.
 

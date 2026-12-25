@@ -457,7 +457,18 @@ test('the scavenger enters from either edge and carries the body and tail clear 
       const hit = at(STARVATION.grabAt);
       assert.equal(distance(hit.predator, hit.victim), 0);
       assert.equal(gape(hit.predator, game.time), 1);
+      // Sample every 10 ms through contact. The jaw never brakes or loses the body.
+      const speed = (hit.predator.x - start.predator.x) / (STARVATION.grabAt - STARVATION.rushAt);
+      assert.ok(direction * speed > 900);
+      for (let i = -10; i <= 20; i++) {
+        const frame = at(STARVATION.grabAt + i / 100);
+        assert.ok(Math.abs(frame.predator.x - hit.predator.x - speed * i / 100) < .001);
+        if (i < 0) assert.equal(frame.victim.x, hit.victim.x);
+        else assert.ok(distance(frame.predator, frame.victim) < 30);
+      }
       const snap = at(STARVATION.crunchAt);
+      assert.ok(distance(snap.impact, snap.predator) < .001);
+      assert.ok((snap.victim.x - p.x) * direction > 80);
       assert.ok(gape(snap.predator, game.time) < .2);
       const carry = at(STARVATION.crunchAt + .25);
       const grip = gape(carry.predator, game.time);
@@ -501,7 +512,9 @@ test('heartbeat distinguishes hidden, heard and close eels and swells at low ene
   const critical = heartbeatTarget(game);
   assert.ok(calm.volume > .15 && calm.volume < hungry.volume && critical.volume > 1.25);
   assert.ok(critical.volume > 3 * hungry.volume);
-  assert.ok(critical.bpm > hungry.bpm && critical.masking > .5);
+  assert.ok(critical.bpm >= near.bpm && critical.masking > .5);
+  p.energy = 9.99;
+  assert.ok(heartbeatTarget(game).bpm >= near.bpm);
   p.energy = 100;
   assert.deepEqual(heartbeatTarget(game), calm);
 });
@@ -558,11 +571,18 @@ test('each ending plays its own cue once before the bass sting, including after 
     createDelay: node, createBiquadFilter: node, createStereoPanner: node, createBufferSource: node
   };
   const voices = createVoices(context);
-  for (const voice of [voices.crunch, voices.sting, voices.heart, voices.rush]) {
+  for (const voice of [voices.crunch, voices.sting, voices.heart, voices.rush, voices.lightOn, voices.lightOff]) {
     const samples = voice.getChannelData(0);
     assert.ok(samples.every(sample => Math.abs(sample) <= 1));
     assert.ok(samples.some(sample => Math.abs(sample) > .5));
   }
+  const on = voices.lightOn.getChannelData(0);
+  const off = voices.lightOff.getChannelData(0);
+  assert.ok(on.length < 24000 * .08 && off.length < 24000 * .08);
+  assert.notDeepEqual(on, off);
+  const crunch = voices.crunch.getChannelData(0);
+  assert.ok(crunch.slice(0, 240).some(s => Math.abs(s) > .8));
+  assert.ok(crunch.slice(4800, 8400).some(s => Math.abs(s) > .2));
   const game = createGame();
   const mix = createMix(context, voices, game);
   game.ending = { kind: 'capture', age: CAPTURE.crunchAt - .01 };
@@ -572,13 +592,18 @@ test('each ending plays its own cue once before the bass sting, including after 
   mix.update(game);
   mix.update(game);
   assert.deepEqual(events.slice(2), [voices.crunch]);
+  advanceEnding(game.ending, CAPTURE.sealAt - game.ending.age + .01);
+  mix.update(game);
+  mix.update(game);
+  assert.deepEqual(events.slice(2), [voices.crunch, voices.crunch]);
   mix.dispose();
   const resumed = createMix(context, voices, game);
   advanceEnding(game.ending, 4);
   resumed.update(game);
   resumed.sting();
-  assert.deepEqual(events.slice(3), [voices.water, voices.eel, voices.sting]);
+  assert.deepEqual(events.slice(4), [voices.water, voices.eel, voices.sting]);
   resumed.dispose();
+  events.length = 0;
   const starving = createGame();
   const other = createMix(context, voices, starving);
   starving.ending = { kind: 'starvation', age: 0, direction: -1 };
@@ -587,20 +612,32 @@ test('each ending plays its own cue once before the bass sting, including after 
   advanceEnding(starving.ending, 2);
   other.update(starving);
   other.update(starving);
-  assert.deepEqual(events.slice(8), [voices.heart, voices.heart, voices.lightOff]);
+  assert.deepEqual(events.slice(2), [voices.heart, voices.heart, voices.lightOff]);
   advanceEnding(starving.ending, STARVATION.rushAt - 3 - .01);
   other.update(starving);
-  assert.equal(events.length, 11);
-  advanceEnding(starving.ending, 2);
+  assert.equal(events.length, 5);
+  advanceEnding(starving.ending, STARVATION.crunchAt - starving.ending.age - .001);
+  other.update(starving);
+  assert.deepEqual(events.slice(5), [voices.rush]);
+  advanceEnding(starving.ending, .002);
+  other.update(starving);
+  assert.deepEqual(events.slice(5), [voices.rush, voices.crunch]);
+  advanceEnding(starving.ending, 1);
   other.update(starving);
   other.update(starving);
   other.sting();
-  assert.deepEqual(events.slice(11), [voices.rush, voices.crunch, voices.pressure, voices.sting]);
+  assert.deepEqual(events.slice(5), [voices.rush, voices.crunch, voices.pressure, voices.sting]);
   other.dispose();
 
   const dive = createGame();
   dive.creatures = [];
   const active = createMix(context, voices, dive);
+  const switching = events.length;
+  for (const light of [true, true, false, false]) {
+    dive.player.light = light;
+    active.update(dive);
+  }
+  assert.deepEqual(events.slice(switching), [voices.lightOn, voices.lightOff]);
   for (const energy of [100, 5]) {
     dive.player.energy = energy;
     const start = events.length;
@@ -614,7 +651,7 @@ test('each ending plays its own cue once before the bass sting, including after 
       }
     }
     const total = events.slice(start).filter(buffer => buffer === voices.heart).length;
-    assert.ok(energy === 100 ? total === 5 || total === 6 : total >= 9);
+    assert.ok(energy === 100 ? total === 5 || total === 6 : total >= 16);
   }
   active.dispose();
 });

@@ -73,13 +73,13 @@ export function createMix(context, voices, game) {
     source.start(when);
   }
 
-  /** Position an impulse at its point of origin and feed the shared echo. */
+  /** Keep switch contacts dry. Let the water carry all other positional sounds. */
   function play(name, volume, pan, rate = 1) {
     const panner = context.createStereoPanner();
     panner.pan.value = pan;
     const gain = level(context, limiter, volume);
     panner.connect(gain);
-    gain.connect(echo);
+    if (name !== 'lightOn' && name !== 'lightOff') gain.connect(echo);
     trigger(name, panner, rate);
   }
 
@@ -139,7 +139,7 @@ export function createMix(context, voices, game) {
   function actions(game) {
     const next = readActions(game);
     if (next.light !== lastState.light) {
-      play(next.light ? 'lightOn' : 'lightOff', .36, bearing(game.player, game.lure) * .4);
+      play(next.light ? 'lightOn' : 'lightOff', .46, bearing(game.player, game.lure) * .4);
     }
     if (next.bite > lastState.bite) play('bite', .31, Math.cos(game.player.angle) * .32);
     if (next.biomass > lastState.biomass) play('feed', .48, 0);
@@ -158,11 +158,15 @@ export function createMix(context, voices, game) {
       for (const beat of HEART.last) {
         if (crossed(beat.at)) trigger('heart', level(context, limiter, beat.strength), beat.rate);
       }
-      if (crossed(STARVATION.lastGlimmer)) play('lightOff', .2, 0, .52);
+      if (crossed(STARVATION.lastGlimmer)) play('lightOff', .22, 0, .85);
       if (crossed(STARVATION.rushAt)) play('rush', .67, -.78 * direction);
     }
-    if (crossed(caught ? CAPTURE.crunchAt : STARVATION.crunchAt)) play('crunch', .75, 0);
-    if (!caught && crossed(STARVATION.crunchAt + .24)) play('pressure', .5, .82 * direction, 1.24);
+    if (crossed(caught ? CAPTURE.crunchAt : STARVATION.crunchAt)) {
+      play('crunch', .98, caught ? 0 : .24 * direction);
+    }
+    // A live capture has a second, heavier compression as the jaws close completely.
+    if (caught && crossed(CAPTURE.sealAt)) play('crunch', .58, 0, .74);
+    if (!caught && crossed(STARVATION.crunchAt + .19)) play('pressure', .36, .82 * direction, 1.24);
     lastEndingAge = age;
   }
 
