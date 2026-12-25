@@ -38,14 +38,14 @@ Energy effectively acts as both a survival resource and a currency for acquiring
 
 ## 4. Player Mechanics
 
-- Omnidirectional swimming within a 2D environment.
+- Forward swimming toward the mouse in a 2D environment. Cursor distance controls speed.
 - Smooth acceleration, momentum, and deceleration to simulate underwater movement.
 - Toggleable bioluminescent lure.
 - Localized illumination surrounding the lure.
 - Directional bite attack with limited range.
 - Independent lure movement within a limited radius of the anglerfish.
 - Ability to remain motionless to reduce detection and energy consumption.
-- Faint player visibility even in complete darkness.
+- A faint moving outline of the angler and its fins in darkness. The lure reveals its face and body.
 
 ## 5. Perception and Darkness
 
@@ -174,8 +174,7 @@ Avoid excessive visual clutter, cartoonish effects, and conventional horror imag
 
 | Input | Action |
 |---|---|
-| WASD / Arrow Keys | Swim |
-| Mouse | Aim lure and orient attack |
+| Mouse | Steer, aim and swim forward. Keep the pointer close to hover. |
 | Left Click | Bite |
 | Right Click / Space | Toggle light |
 | Shift | Burst swimming |

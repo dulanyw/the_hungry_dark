@@ -8,7 +8,7 @@ With Node.js 22 or later, run `node server.mjs` and open [The Hungry Dark](http:
 
 ## Hunt
 
-Swim with WASD or the arrow keys. Aim the lure and bite with the mouse. Right-click or press Space to toggle the lure. Left-click or press Enter to bite. Hold Shift to burst and press Escape to pause. Without mouse input, swimming sets your aim.
+Point the mouse to steer the angler, lure and bite together. Move the pointer farther away to swim faster, or bring it close to the fish to aim while hovering. Hold Shift to burst forward. Right-click or press Space to toggle the lure. Left-click or press Enter to bite. Press Escape to pause.
 
 Prey flee in the dark, even when you're still. Aim your lure, switch it on and keep it lit through the bite. Copepods follow a faint light from farther away, lanternfish hesitate in schools, shrimp zigzag and glass squid swim in pulses. Frightened prey ignore the lure until they calm down.
 
@@ -30,7 +30,7 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 ## Listen
 
-Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, burst sideways. The eel commits to a straight lunge and retreats after one pass.
+Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, point across the eel's path and burst. The eel commits to a straight lunge and retreats after one pass.
 
 Press M or use the speaker button to toggle sound. Your browser remembers the setting.
 

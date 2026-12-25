@@ -9,7 +9,7 @@ import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
 import { bodyPose, localPoint, tailJoints, worldPoint } from '../web/swim.mjs';
 
-const idle = { x: 0, y: 0, aim: null, burst: false, bite: false, toggle: false };
+const idle = { aim: null, burst: false, bite: false, toggle: false };
 
 /** Advance a controlled simulation without animation or DOM dependencies. */
 function tick(game, actions = {}, dt = 1 / 60) {
@@ -33,6 +33,40 @@ test('aim mirrors the fish without rolling and keeps bites aligned on either sid
   }
 });
 
+test('mouse distance controls speed and a close pointer lets the angler aim at rest', () => {
+  const game = createGame();
+  game.creatures = [];
+  const p = game.player;
+  const origin = { x: p.x, y: p.y };
+  tick(game, { aim: { x: p.x - RULES.biteRange, y: p.y }, burst: true });
+  assert.equal(p.facing, -1);
+  assert.equal(distance(p, origin), 0);
+  tick(game, { aim: origin });
+  assert.equal(p.facing, -1);
+  const speeds = [];
+  for (const gap of [80, 200, 20]) {
+    for (let i = 0; i < 90; i++) tick(game, { aim: { x: p.x + gap, y: p.y } });
+    speeds.push(p.vx);
+  }
+  assert.ok(speeds[0] > 0 && speeds[0] < speeds[1]);
+  assert.equal(speeds[2], 0);
+  assert.equal(p.noise, 0);
+});
+
+test('swimming stays forward through hard turns and reversals, including during bursts', () => {
+  const game = createGame();
+  game.creatures = [];
+  const p = game.player;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, -1], [1, 1], [-1, 1]]) {
+    for (let i = 0; i < 30; i++) {
+      const { x, y } = p;
+      tick(game, { aim: { x: x + 200 * dx, y: y + 200 * dy }, burst: true });
+      assert.ok((p.x - x) * dx + (p.y - y) * dy > 0);
+      assert.ok(Math.abs((p.x - x) * dy - (p.y - y) * dx) < 1e-9);
+    }
+  }
+});
+
 test('light and burst swimming spend more energy than resting', () => {
   const dark = createGame();
   const lit = createGame();
@@ -41,7 +75,7 @@ test('light and burst swimming spend more energy than resting', () => {
   for (let i = 0; i < 60; i++) {
     tick(dark);
     tick(lit);
-    tick(burst, { x: 1, burst: true });
+    tick(burst, { aim: { x: 4000, y: burst.player.y }, burst: true });
   }
   assert.ok(lit.player.energy < dark.player.energy);
   assert.ok(burst.player.energy < dark.player.energy);
@@ -53,7 +87,8 @@ test('tail strokes accelerate under thrust, hold bone length and coast to rest',
   const game = createGame();
   game.creatures = [];
   const spans = [];
-  for (const actions of [{}, { x: 1 }, { x: 1, burst: true }]) {
+  const aim = { x: 4000, y: game.player.y };
+  for (const actions of [{}, { aim }, { aim, burst: true }]) {
     let totalPhase = 0;
     let maxSweep = 0;
     for (let i = 0; i < 120; i++) {
@@ -94,7 +129,7 @@ test('the moving bulb tracks the lit point through steep turns, flips and bites 
     for (let i = 0; i < rate * 3; i++) {
       const angle = i / rate * 4 + (i >= rate ? Math.PI : 0);
       const aim = { x: p.x + Math.cos(angle) * 100, y: p.y + Math.sin(angle) * 100 };
-      tick(game, { aim, y: 1, burst: true, bite: i % rate === 0 }, 1 / rate);
+      tick(game, { aim, burst: true, bite: i % rate === 0 }, 1 / rate);
       const pose = bodyPose(game);
       const local = localPoint(pose, game.lure);
       assert.ok(Math.cos(pose.pitch) > 0);
@@ -385,7 +420,7 @@ test('a committed pass can be dodged, and even a direct hit only bites once', ()
     assert.equal(eel.state, 'hunt');
     const heading = eel.angle;
     for (let i = 0; i < 110 && eel.state === 'hunt'; i++) {
-      tick(game, { y: Number(dodge), burst: dodge });
+      tick(game, dodge ? { aim: { x: p.x, y: p.y + 220 }, burst: true } : {});
       assert.equal(eel.angle, heading);
     }
     assert.equal(eel.state, 'recover');
@@ -403,7 +438,7 @@ test('prey outside the smaller radius cannot leak through memory, trails or soun
   prey.vx = 25;
   game.player.light = true;
   game.lightMix = 1;
-  tick(game, { x: 1, burst: true });
+  tick(game, { aim: { x: 4000, y: game.player.y }, burst: true });
   assert.deepEqual(visibility(game, prey), { light: 0, outline: 0 });
   assert.equal(prey.trail.length, 0);
   assert.equal(game.waves.length, 0);

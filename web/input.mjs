@@ -1,8 +1,7 @@
 /** Track device input and expose one simulation-ready action snapshot per frame. */
 export function bindInput(canvas, pause) {
   const held = new Set();
-  const keys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown',
-    'ArrowLeft', 'ArrowRight', 'Space', 'Enter', 'ShiftLeft', 'ShiftRight', 'Escape']);
+  const keys = new Set(['Space', 'Enter', 'ShiftLeft', 'ShiftRight', 'Escape']);
   let enabled = false;
   let aim = null;
   let bite = false;
@@ -19,7 +18,11 @@ export function bindInput(canvas, pause) {
     if (event.code === 'Escape') pause();
   });
   window.addEventListener('keyup', event => held.delete(event.code));
-  canvas.addEventListener('pointermove', event => { aim = { x: event.clientX, y: event.clientY }; });
+  canvas.addEventListener('pointermove', event => {
+    if (enabled) aim = { x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('pointerleave', () => { aim = null; });
+  canvas.addEventListener('pointercancel', () => { aim = null; });
   canvas.addEventListener('pointerdown', event => {
     if (!enabled) return;
     aim = { x: event.clientX, y: event.clientY };
@@ -37,11 +40,8 @@ export function bindInput(canvas, pause) {
       toggle = false;
     },
     read(camera) {
-      const pressed = (...codes) => Number(codes.some(code => held.has(code)));
       const snapshot = {
-        x: pressed('KeyD', 'ArrowRight') - pressed('KeyA', 'ArrowLeft'),
-        y: pressed('KeyS', 'ArrowDown') - pressed('KeyW', 'ArrowUp'),
-        burst: Boolean(pressed('ShiftLeft', 'ShiftRight')), bite, toggle,
+        burst: held.has('ShiftLeft') || held.has('ShiftRight'), bite, toggle,
         aim: aim && { x: aim.x / camera.zoom + camera.x, y: aim.y / camera.zoom + camera.y }
       };
       bite = false;

@@ -90,8 +90,10 @@ function strike(eel, game, dt) {
   if (distance(eel, p) < EEL.biteRadius) {
     p.energy -= EEL.damage;
     p.hurt = .55;
-    p.vx += Math.cos(eel.angle) * 240;
-    p.vy += Math.sin(eel.angle) * 240;
+    p.kickX = Math.cos(eel.angle) * 240;
+    p.kickY = Math.sin(eel.angle) * 240;
+    p.vx += p.kickX;
+    p.vy += p.kickY;
   } else if (game.time < eel.stateUntil) {
     return;
   }

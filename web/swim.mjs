@@ -1,4 +1,4 @@
-import { RULES, clamp } from './config.mjs';
+import { RULES, SWIM, clamp } from './config.mjs';
 
 const TAU = Math.PI * 2;
 const TAIL_ROOT = { x: -22, y: -.7, z: 0 };
@@ -31,13 +31,12 @@ function spring(value, velocity, target, frequency, dt) {
 }
 
 /** Resolve water drag along and across the fish, then integrate muscle effort and phase. */
-function stroke(swim, p, input, dt) {
+function stroke(swim, p, thrust, incoming, dt) {
   const { pitch, facing } = fishPose(p.angle, p.facing);
   const change = pitch - swim.pitch;
   const flip = facing !== swim.facing;
-  const forward = (p.vx * Math.cos(p.angle) + p.vy * Math.sin(p.angle)) / 194;
-  const side = facing * (p.vy * Math.cos(p.angle) - p.vx * Math.sin(p.angle)) / 194;
-  const thrust = Math.min(1, Math.hypot(input.x, input.y)) * (input.burst ? 1 : .58);
+  const forward = (incoming.vx * Math.cos(p.angle) + incoming.vy * Math.sin(p.angle)) / SWIM.sprint;
+  const side = facing * (incoming.vy * Math.cos(p.angle) - incoming.vx * Math.sin(p.angle)) / SWIM.sprint;
   const effort = clamp(thrust * .65 + p.noise * .35, 0, 1);
   const braking = clamp(Math.max(p.noise - thrust, -forward, Math.abs(side)), 0, 1);
   swim.drive += (effort - swim.drive) * (1 - Math.exp(-(effort > swim.drive ? 12 : 5) * dt));
@@ -71,9 +70,9 @@ function flexLure(game, flow, dt) {
 }
 
 /** Advance only on simulation ticks. Paused frames reuse the last pose and light position. */
-export function updateSwim(game, input, dt) {
+export function updateSwim(game, thrust, incoming, dt) {
   if (dt <= 0) return;
-  const flow = stroke(game.swim, game.player, input, dt);
+  const flow = stroke(game.swim, game.player, thrust, incoming, dt);
   flexLure(game, flow, dt);
 }
 
