@@ -148,7 +148,7 @@ function frame(timestamp) {
   lastFrame = timestamp;
   if (mode !== 'paused') drift += dt;
   if (mode === 'playing') {
-    step(game, input.read(renderer.camera), dt, updateSenses);
+    step(game, input.read(renderer.camera), dt, updateSenses, renderer.camera);
     if (soundEnabled) audio.update(game);
     updateHud();
     if (game.death) endGame();

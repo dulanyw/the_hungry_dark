@@ -1,4 +1,4 @@
-import { RULES, clamp } from './config.mjs';
+import { EEL, RULES, clamp } from './config.mjs';
 import { glow } from './ocean.mjs';
 
 const TAU = 2 * Math.PI;
@@ -150,8 +150,8 @@ export function paintAngler(ctx, game) {
   ctx.restore();
 }
 
-/** Cache the illuminated head once, letting the distant tail recede through the water. */
-export function loadGulper() {
+/** Cache the stalking silhouette and keep the full tail for the committed pass. */
+function loadGulper() {
   const image = new Image();
   const plate = document.createElement('canvas');
   plate.width = 0;
@@ -170,7 +170,7 @@ export function loadGulper() {
     ctx.fillRect(0, 0, plate.width, plate.height);
   };
   image.src = 'art/gulper.png';
-  return plate;
+  return { plate, image };
 }
 
 /** Retain a readable lunging silhouette during loading or an asset failure. */
@@ -191,7 +191,8 @@ function eelSilhouette(ctx, time, hunting) {
 }
 
 /** Anchor the open throat at the strike center, with the eye catching the first faint light. */
-function paintGulper(ctx, plate, c, time, light, outline) {
+function paintGulper(ctx, art, c, time, light, outline) {
+  const { plate, image } = art;
   const rushing = c.state === 'hunt' || c.state === 'windup';
   const exposure = Math.max(outline, light);
   ctx.globalAlpha = exposure;
@@ -199,14 +200,15 @@ function paintGulper(ctx, plate, c, time, light, outline) {
     eelSilhouette(ctx, time, rushing);
     return;
   }
-  const width = 540;
+  const width = EEL.width;
   const height = width * plate.height / plate.width;
   const eyeX = -.053 * width;
   const eyeY = -.365 * height;
   const pulse = .8 + .2 * Math.sin(time * 5 + c.phase);
   glow(ctx, -28, 0, 146, '#541630', .43 * light);
   glow(ctx, 22, -40, 116, '#4a90a1', light * .23);
-  ctx.drawImage(plate, -width * .875, -height * .484, width, height);
+  const pass = c.state === 'hunt' || c.state === 'recover';
+  ctx.drawImage(pass ? image : plate, -width * .875, -height * .484, width, height);
   ctx.globalCompositeOperation = 'lighter';
   glow(ctx, -56, 0, 54, '#d94422', pulse * (rushing ? .45 : .17) * light);
   ctx.globalAlpha = Math.sqrt(exposure);
@@ -215,8 +217,8 @@ function paintGulper(ctx, plate, c, time, light, outline) {
   spot(ctx, eyeX, eyeY, 1.6, '#fff0c2');
 }
 
-/** Animate four prey silhouettes with species-specific translucent tissue and appendages. */
-function prey(ctx, c, time) {
+/** Keep animated vector anatomy available while the atlas loads or if it fails. */
+function fallbackPrey(ctx, c, time) {
   const flick = Math.sin(time * 8);
   const hue = c.color;
   if (c.kind === 'squid') {
@@ -251,26 +253,67 @@ function prey(ctx, c, time) {
   }
 }
 
-/** Keep unlit identities ambiguous. Reveal anatomy progressively with nearby light. */
-export function paintCreature(ctx, c, time, light, outline, gulper) {
+/** Cache a small full-color atlas and its moonlit silhouette at the largest useful display scale. */
+export function loadSeaLife() {
+  const image = new Image();
+  const art = { gulper: loadGulper() };
+  image.onload = () => {
+    const plate = document.createElement('canvas');
+    plate.width = 768;
+    plate.height = 512;
+    const ctx = plate.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, plate.width, plate.height);
+    const ghost = document.createElement('canvas');
+    ghost.width = plate.width;
+    ghost.height = plate.height;
+    const mask = ghost.getContext('2d');
+    mask.drawImage(plate, 0, 0);
+    mask.globalCompositeOperation = 'source-in';
+    mask.fillStyle = '#8bc9dd';
+    mask.fillRect(0, 0, ghost.width, ghost.height);
+    art.plate = plate;
+    art.ghost = ghost;
+  };
+  image.src = 'art/prey.png';
+  return art;
+}
+
+// Atlas quadrant, horizontal body center and display width relative to the creature's radius.
+const sprites = {
+  lantern: [0, 0, .53, 2.45], shrimp: [1, 0, .46, 3.25],
+  squid: [0, 1, .45, 2.85], copepod: [1, 1, .52, 3.1]
+};
+
+/** Flash the flank on a sharp turn and reveal the colored tissue only inside the lamp. */
+function paintPrey(ctx, c, time, light, outline, art) {
+  const [col, row, center, scale] = sprites[c.kind];
+  const width = c.size * scale;
+  const height = width * 2 / 3;
+  const beat = time * (c.state === 'scatter' ? 19 : c.kind === 'squid' ? 4 : 8) + c.phase;
+  ctx.rotate(.066 * Math.sin(beat));
+  const frame = [col * 384, row * 256, 384, 256, -width * center, -height * (row ? .47 : .52), width, height];
+  const lit = Math.min(1, light * 1.9);
+  ctx.globalAlpha = outline * (1 - lit);
+  if (art.ghost) ctx.drawImage(art.ghost, ...frame);
+  else spot(ctx, 0, 0, c.size, '#80d7ed80', c.size * .37);
+  if (lit <= .005) return;
+  ctx.globalAlpha = lit;
+  if (!art.plate) return fallbackPrey(ctx, c, time + c.phase);
+  ctx.drawImage(art.plate, ...frame);
+  ctx.globalCompositeOperation = 'lighter';
+  glow(ctx, 0, 0, c.size * .78, c.color, .12 + .08 * Math.sin(beat));
+}
+
+/** Mirror each swimmer around its body center, keeping its dorsal side uppermost. */
+export function paintCreature(ctx, c, time, light, outline, art) {
   if (Math.max(light, outline) < .004) return;
   const { pitch, facing } = fishPose(c.angle);
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.scale(facing, 1);
   ctx.rotate(pitch);
-  if (c.kind === 'eel') {
-    paintGulper(ctx, gulper, c, time, light, outline);
-    ctx.restore();
-    return;
-  }
-  ctx.globalAlpha = outline * (1 - light);
-  const size = c.size;
-  spot(ctx, 0, 0, size, '#80d7ed80', size * .37);
-  trace(ctx, `M${-size} 0 Q0 ${-size * .89} ${size} 0 Q0 ${size * .8} ${-size} 0`, null, '#acfdff', 1);
-  if (light > .005) {
-    ctx.globalAlpha = Math.min(1, light * 1.9);
-    prey(ctx, c, time + c.phase);
-  }
+  if (c.kind === 'eel') paintGulper(ctx, art.gulper, c, time, light, outline);
+  else paintPrey(ctx, c, time, light, outline, art);
   ctx.restore();
 }

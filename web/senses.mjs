@@ -1,9 +1,9 @@
-import { EEL, RULES, between, clamp, distance } from './config.mjs';
+import { EEL, PREY, RULES, between, clamp, distance } from './config.mjs';
 import { nearby } from './physics.mjs';
 
 /** Share a single timing and bearing between pressure fronts, thumps and stereo growls. */
 export function predatorSignal(player, eel, time, previous) {
-  if (!eel || eel.state === 'recover') return null;
+  if (!eel || eel.state === 'recover' || eel.state === 'submerged') return null;
   const gap = distance(player, eel);
   if (gap >= RULES.predatorRange) return null;
   const dx = (eel.x - player.x) / Math.max(1, gap);
@@ -32,7 +32,8 @@ export function predatorSignal(player, eel, time, previous) {
 function eelVisibility(game, eel, gap) {
   const range = distance(eel, game.lure);
   const reflection = clamp((385 - range) / 185, 0, 1);
-  const light = game.lightMix * Math.sqrt(reflection);
+  const rise = eel.surfacedAt ? clamp((game.time - eel.surfacedAt) / .65, 0, 1) : 1;
+  const light = game.lightMix * Math.sqrt(reflection) * rise;
   let outline = eel.memory * .14;
   if (eel.state === 'windup') {
     const progress = clamp(1 - (eel.stateUntil - game.time) / EEL.windup, 0, 1);
@@ -40,12 +41,9 @@ function eelVisibility(game, eel, gap) {
   } else if (eel.state === 'hunt') {
     outline = clamp(.88 - gap / 485, .28, .85);
   } else if (eel.state === 'recover') {
-    // The eel dives through the beam and turns at depth, then approaches from a new bearing.
-    const remaining = eel.stateUntil - game.time;
-    const elapsed = EEL.recovery - remaining;
-    const leaving = clamp(1 - elapsed / EEL.glide, 0, 1);
-    const returning = clamp(1 - remaining / .85, 0, 1);
-    return { light: light * (leaving + returning), outline: leaving * clamp(.7 - gap / 200, 0, .65) };
+    return { light, outline: eel.exitExposure };
+  } else if (eel.state === 'submerged') {
+    return { light: 0, outline: 0 };
   }
   return { light, outline };
 }
@@ -58,9 +56,10 @@ export function visibility(game, creature) {
   const edge = clamp((RULES.preyRange - gap) / 28, 0, 1);
   const light = clamp(1 - distance(game.lure, creature) / RULES.lightRadius, 0, 1) * game.lightMix;
   const speed = Math.hypot(creature.vx, creature.vy);
-  const passive = speed > 8 ? (1 - gap / RULES.preyRange) * (creature.kind === 'squid' ? .035 : .23) : 0;
+  const passive = speed > 3 ? (1 - gap / RULES.preyRange) * (creature.kind === 'squid' ? .035 : .32) : 0;
   const active = p.noise * clamp(1 - gap / RULES.preyRange, 0, 1) * .4;
-  return { light: light * edge, outline: Math.max(passive, active, creature.memory * .26) * edge };
+  const flash = .61 * clamp((creature.panicUntil - game.time) / PREY.panicDuration, 0, 1);
+  return { light: light * edge, outline: Math.max(passive, active, flash, creature.memory * .26) * edge };
 }
 
 /** Keep motion traces local. Predator pressure is scheduled separately by its stalking state. */
@@ -69,9 +68,10 @@ function rememberPrey(game, creature) {
   creature.trail = creature.trail.filter(mark => game.time - mark.at < 1.18 && inRange(mark));
   if (!inRange(creature)) return;
   const speed = Math.hypot(creature.vx, creature.vy);
-  if (speed > 12 && game.time >= creature.nextTrail) {
-    creature.nextTrail = game.time + .13;
-    creature.trail.push({ x: creature.x, y: creature.y, angle: creature.angle, at: game.time });
+  if (speed > 6 && game.time >= creature.nextTrail) {
+    const scatter = creature.state === 'scatter';
+    creature.nextTrail = game.time + (scatter ? .045 : .13);
+    creature.trail.push({ x: creature.x, y: creature.y, angle: creature.angle, at: game.time, scatter });
   }
   if (speed > 14 && game.time >= creature.nextWave) {
     creature.nextWave = game.time + between(.85, 2.2);

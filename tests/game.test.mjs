@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { EEL, RULES, distance } from '../web/config.mjs';
+import { EEL, PREY, RULES, distance } from '../web/config.mjs';
+import { indexCreatures } from '../web/physics.mjs';
 import { predatorSignal, updateSenses, visibility } from '../web/senses.mjs';
 import { fishPose } from '../web/fish.mjs';
 
@@ -16,6 +17,7 @@ function tick(game, actions = {}, dt = 1 / 60) {
 test('aim mirrors the fish without rolling and keeps bites aligned on either side', () => {
   const game = createGame();
   const p = game.player;
+  p.light = true;
   for (const [dx, dy, side] of [[1, 0, 1], [-1, -1, -1], [0, 1, -1], [-1, 1, -1], [1, -1, 1]]) {
     const aim = { x: p.x + dx * 39, y: p.y + dy * 39 };
     game.creatures = [spawn('copepod', aim.x, aim.y)];
@@ -49,6 +51,7 @@ test('a bite only eats prey within its cone and replenishes energy', () => {
   const game = createGame();
   const p = game.player;
   p.energy = 45;
+  p.light = true;
   game.creatures = [spawn('copepod', p.x - 20, p.y), spawn('lantern', p.x + 46, p.y)];
   tick(game, { bite: true });
   assert.equal(game.biomass, 3);
@@ -57,6 +60,96 @@ test('a bite only eats prey within its cone and replenishes energy', () => {
   assert.ok(game.score >= 54);
   tick(game, { bite: true });
   assert.equal(game.biomass, 3);
+});
+
+test('every species flees the unlit angler, takes the bait and bolts when the lamp goes out', () => {
+  for (const kind of ['lantern', 'copepod', 'squid', 'shrimp']) {
+    const game = createGame();
+    const p = game.player;
+    const prey = spawn(kind, p.x + 120, p.y);
+    game.creatures = [prey];
+    game.cells = indexCreatures(game.creatures);
+    for (let i = 0; i < 40; i++) tick(game);
+    assert.equal(prey.state, 'flee');
+    assert.ok(distance(prey, p) > 120);
+    tick(game, { toggle: true });
+    for (let i = 0; i < 300 && distance(prey, p) > 64; i++) tick(game);
+    assert.equal(prey.state, 'curious');
+    assert.ok(distance(prey, p) <= 64, kind);
+    tick(game, { toggle: true, bite: true });
+    assert.equal(game.biomass, 0);
+    assert.equal(prey.state, 'flee');
+    for (let i = 0; i < 25; i++) tick(game);
+    assert.ok(distance(prey, p) > RULES.biteRange);
+    tick(game, { toggle: true });
+    for (let i = 0; i < 300 && distance(prey, p) > 64; i++) tick(game);
+    tick(game, { bite: true });
+    assert.equal(game.biomass, prey.mass, kind);
+  }
+});
+
+test('a near pass splits the lanternfish school in darkness before the first attack', () => {
+  const game = createGame();
+  const eel = game.creatures.find(c => c.kind === 'eel');
+  const school = game.creatures.filter(c => c.school === 0);
+  game.creatures = [eel, ...school];
+  game.cells = indexCreatures(game.creatures);
+  eel.nextCue = .5;
+  for (let i = 0; i < 35; i++) tick(game);
+  assert.equal(eel.state, 'stalk');
+  assert.equal(school.length, PREY.schoolSize);
+  assert.ok(school.every(c => c.state === 'scatter'));
+  assert.ok(school.some(c => visibility(game, c).outline > .25));
+  assert.ok(school.some(c => c.trail.some(mark => mark.scatter)));
+  const cross = c => c.vx * (eel.y - game.player.y) - c.vy * (eel.x - game.player.x);
+  assert.ok(school.some(c => cross(c) < 0) && school.some(c => cross(c) > 0));
+  for (let i = 0; i < 52; i++) tick(game);
+  assert.ok(school.every(c => distance(game.player, c) > RULES.preyRange));
+});
+
+test('an impending strike breaks lure attraction before the windup without alarming distant prey', () => {
+  const game = createGame();
+  const p = game.player;
+  p.light = true;
+  const eel = spawn('eel', p.x + EEL.litRadius, p.y);
+  const close = spawn('lantern', p.x + 60, p.y);
+  const far = spawn('lantern', p.x + 900, p.y);
+  game.creatures = [eel, close, far];
+  tick(game);
+  assert.equal(close.state, 'curious');
+  eel.exposure = eel.threshold - 4;
+  tick(game, { bite: true });
+  assert.equal(eel.state, 'stalk');
+  assert.equal(close.state, 'scatter');
+  assert.equal(game.biomass, 0);
+  assert.equal(far.state, 'wander');
+});
+
+test('the eel holds its course until its entire tail exits even at the trench wall', () => {
+  for (const [width, height, zoom, angle] of [[2400, 700, 1, 0], [660, 980, 1.5, Math.PI / 2]]) {
+    const game = createGame();
+    const p = game.player;
+    p.x = game.field.width - 42;
+    p.y = game.field.height - 42;
+    const eel = spawn('eel', p.x, p.y);
+    Object.assign(eel, { state: 'hunt', angle });
+    game.creatures = [eel];
+    const view = { x: p.x - width / (2 * zoom), y: p.y - height / (2 * zoom), width, height, zoom };
+    const exit = (angle ? height : width) / (2 * zoom) + EEL.width;
+    tick(game);
+    for (let i = 0; i < 400 && eel.state === 'recover'; i++) {
+      assert.ok(visibility(game, eel).outline > .5);
+      assert.equal(eel.angle, angle);
+      step(game, idle, 1 / 60, updateSenses, view);
+    }
+    assert.ok(distance(eel, { x: game.field.width - 42, y: game.field.height - 42 }) > exit);
+    assert.equal(eel.state, 'submerged');
+    assert.deepEqual(visibility(game, eel), { light: 0, outline: 0 });
+    assert.equal(game.threat, null);
+    for (let i = 0; i < 105; i++) tick(game);
+    assert.equal(eel.state, 'stalk');
+    assert.ok(Math.abs(distance(eel, p) - EEL.stalkRadius) < 5);
+  }
 });
 
 test('an eel strike can end a run and a fresh run resets its stats', () => {
@@ -161,6 +254,7 @@ test('prey outside the smaller radius cannot leak through memory, trails or soun
   assert.equal(prey.trail.length, 0);
   assert.equal(game.waves.length, 0);
   prey.x = game.player.x + 86;
+  prey.vx = -30;
   tick(game);
   assert.ok(visibility(game, prey).light > .5);
   assert.equal(game.waves.length, 1);

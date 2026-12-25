@@ -1,7 +1,6 @@
 import { RULES, FIELD, between, clamp } from './config.mjs';
 import { visibility } from './senses.mjs';
-import { nearby } from './physics.mjs';
-import { loadGulper, paintAngler, paintCreature } from './fish.mjs';
+import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintReef } from './ocean.mjs';
 
 const TAU = Math.PI * 2;
@@ -59,24 +58,26 @@ function predatorWave(ctx, game, view) {
 }
 
 /** Paint faint wakes and transition from anonymous outlines to lit anatomy. */
-function paintSenses(ctx, game, view, gulper) {
+function paintSenses(ctx, game, view, art) {
   for (const wave of game.waves) ripple(ctx, wave, game.time);
-  for (const c of nearby(game.cells, game.player, 540)) {
+  // A passing eel's head can leave the spatial query long before its tail clears the screen.
+  for (const c of game.creatures) {
     const { light, outline } = visibility(game, c);
-    if (light + outline < .003) continue;
+    if (light + outline < .003 && !c.trail.length) continue;
     ctx.save();
-    ctx.fillStyle = '#699ed0';
     for (const mark of c.trail) {
       const age = game.time - mark.at;
-      if (age > 1.18) continue;
-      ctx.globalAlpha = (1 - age / 1.18) * (outline * .32 + light * .085);
+      const life = mark.scatter ? .52 : 1.18;
+      if (age > life) continue;
+      ctx.fillStyle = mark.scatter ? '#b8f7ff' : '#699ed0';
+      ctx.globalAlpha = (1 - age / life) ** 2 * (mark.scatter ? .32 : outline * .32 + light * .085);
       ctx.beginPath();
-      ctx.ellipse(mark.x, mark.y, c.size * .77, c.size * .21, mark.angle, 0, TAU);
+      ctx.ellipse(mark.x, mark.y, c.size * .77, c.size * (mark.scatter ? .055 : .21), mark.angle, 0, TAU);
       ctx.fill();
     }
     ctx.restore();
     if (c.kind !== 'eel') glow(ctx, c.x, c.y, c.size * 1.86, c.color, light * .38);
-    paintCreature(ctx, c, game.time, light, outline, gulper);
+    paintCreature(ctx, c, game.time, light, outline, art);
   }
   predatorWave(ctx, game, view);
 }
@@ -192,7 +193,7 @@ function vignette(ctx, view, hurt) {
 }
 
 /** Compose the active world in simulation units so light and bite distances match input. */
-function paintWorld(ctx, view, game, gardens, gulper, dt, intensity) {
+function paintWorld(ctx, view, game, gardens, art, dt, intensity) {
   ctx.save();
   ctx.scale(view.zoom, view.zoom);
   ctx.translate(-view.x, -view.y);
@@ -200,7 +201,7 @@ function paintWorld(ctx, view, game, gardens, gulper, dt, intensity) {
   if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
   illuminate(ctx, game);
   paintWake(ctx, game.player, game.time);
-  paintSenses(ctx, game, view, gulper);
+  paintSenses(ctx, game, view, art);
   paintAngler(ctx, game);
   paintBulb(ctx, game);
   paintBite(ctx, game);
@@ -219,7 +220,7 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
   const ocean = createOcean();
-  const gulper = loadGulper();
+  const art = loadSeaLife();
   const gardens = [];
   let scale = 1;
   let player;
@@ -262,7 +263,7 @@ export function createRenderer(canvas) {
         power: game.lightMix
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
-      if (!isTitle) paintWorld(ctx, view, game, gardens, gulper, dt, intensity);
+      if (!isTitle) paintWorld(ctx, view, game, gardens, art, dt, intensity);
     }
   };
 }
