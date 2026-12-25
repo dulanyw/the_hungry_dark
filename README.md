@@ -32,11 +32,11 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, point across the eel's path and burst. The eel commits to a straight lunge and retreats after one pass.
 
-Listen for a quiet double heartbeat. It quickens when you hear the eel and races as the eel closes in. Hunger makes it louder. Below 10% energy, the water sounds recede and the heartbeat dominates.
+Listen for a double heartbeat. It quickens when you hear the eel and races as the eel closes in. Below 55% energy, the edges of your vision close in and pulse a deeper red with each beat. Feeding restores your view. Below 10% energy, the water sounds recede and the heartbeat dominates.
 
 At zero energy, the angler slows to a stop. Its lure flickers out and its heartbeat falls silent. After three seconds of stillness, the eel lunges in and carries the body away. Both starvation and eel capture fade to black, hold for 1.28 seconds, then hit with a sudden bass-heavy sound. Press M or use the speaker button to toggle sound. Your browser remembers the setting. Reduced motion in your system preferences disables the ending zoom, shake and title slam.
 
-The Web Audio API synthesizes the water, creature calls and action sounds locally.
+The Web Audio API synthesizes the water, heartbeat, creature calls and action sounds locally. Muting keeps the visual heartbeat. Reduced motion turns off the pulsing while retaining gradual tunnel vision.
 
 ## Checks
 

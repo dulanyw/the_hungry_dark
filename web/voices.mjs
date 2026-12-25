@@ -1,3 +1,5 @@
+import { HEART } from './config.mjs';
+
 // These low-frequency effects use a fixed synthesis rate. Web Audio handles device resampling.
 const RATE = 24000;
 const TAU = Math.PI * 2;
@@ -128,9 +130,9 @@ function heartbeat(context) {
   const buffer = context.createBuffer(1, RATE * .325, RATE);
   const samples = buffer.getChannelData(0);
   stroke(samples, 0, .225, 98, 48, .95, .13);
-  stroke(samples, .012, .137, 166, 99, .36, .55);
-  stroke(samples, .163, .162, 119, 66, .72, .16);
-  stroke(samples, .176, .099, 219, 108, .29, .51);
+  stroke(samples, .012, .137, 166, 99, .49, .46);
+  stroke(samples, HEART.second, .162, 119, 66, .72, .16);
+  stroke(samples, HEART.second + .013, .099, 219, 108, .39, .44);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.tanh(1.5 * samples[i]);
   return buffer;
 }

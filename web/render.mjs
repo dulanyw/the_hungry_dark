@@ -4,6 +4,8 @@ import { visibility } from './senses.mjs';
 import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintLimits } from './ocean.mjs';
+import { paintNearJaws } from './gulper.mjs';
+import { vision } from './heartbeat.mjs';
 
 const TAU = Math.PI * 2;
 
@@ -204,6 +206,42 @@ function vignette(ctx, view) {
   ctx.restore();
 }
 
+/** Darken peripheral detail as energy drops. A dim red wash follows both heart sounds.
+ * Leave enough space for the angler and its lure even in a narrow window.
+ */
+function paintVision(ctx, view, game, reduced) {
+  const { tunnel, pulse } = vision(game, reduced);
+  if (tunnel + pulse < .002) return;
+  const { width, height, zoom } = view;
+  const contraction = tunnel * (.32 + .048 * pulse);
+  const radius = .62 - contraction;
+  const rx = Math.max(118 * zoom, width * radius);
+  const ry = Math.max(108 * zoom, height * radius);
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(rx, ry);
+  if (tunnel > .002) {
+    const shade = ctx.createRadialGradient(0, 0, .38, 0, 0, 1.17);
+    shade.addColorStop(0, '#00000000');
+    shade.addColorStop(.52, '#000106bd');
+    shade.addColorStop(1, '#000');
+    ctx.fillStyle = shade;
+    ctx.globalAlpha = Math.min(1, 1.65 * tunnel);
+    ctx.fillRect(-3, -3, 6, 6);
+  }
+  if (pulse > .002) {
+    const flush = ctx.createRadialGradient(0, 0, .39, 0, 0, 1.7);
+    flush.addColorStop(0, '#45051600');
+    flush.addColorStop(.24, '#670c2044');
+    flush.addColorStop(.43, '#730817');
+    flush.addColorStop(1, '#13000900');
+    ctx.fillStyle = flush;
+    ctx.globalAlpha = (.045 + .25 * tunnel) * pulse;
+    ctx.fillRect(-3, -3, 6, 6);
+  }
+  ctx.restore();
+}
+
 /** Compose the active world in simulation units so light and bite distances match input. */
 function paintWorld(ctx, view, game, art, intensity) {
   ctx.save();
@@ -238,7 +276,8 @@ function paintVictim(ctx, game, art, shot) {
   ctx.scale(scale, scale);
   ctx.translate(-p.x, -p.y);
   illuminate(ctx, trapped);
-  paintAngler(ctx, trapped, art.angler);
+  // The jaws reflect enough light to keep the fish visible after the lure goes dark.
+  paintAngler(ctx, { ...trapped, lightMix: Math.max(lightMix, .86 * lock) }, art.angler);
   paintBulb(ctx, trapped);
   ctx.restore();
 }
@@ -258,7 +297,17 @@ function paintImpact(ctx, t) {
   }
 }
 
-/** Push in on the real collision. The transparent gap between the jaws frames the victim. */
+/** Sandwich the angler between the recessed mouth and the moving front row of teeth. */
+function paintBiteLayers(ctx, game, art, shot, dying) {
+  const time = game.time + game.ending.age;
+  const light = dying ? 1 : .84 + .16 * shot.lock;
+  paintCreature(ctx, shot.predator, time, light, 0, art);
+  if (dying) paintLimpBody(ctx, game, dying, art, shot);
+  else paintVictim(ctx, game, art, shot);
+  paintNearJaws(ctx, art.gulper, shot.predator, time);
+}
+
+/** Push in on the real collision while the fish is still struggling. */
 function paintCapture(ctx, view, game, art, reduced) {
   const { player: p, ending: { age } } = game;
   const shot = capturePose(game);
@@ -268,17 +317,16 @@ function paintCapture(ctx, view, game, art, reduced) {
   ctx.translate(view.width / 2 + 12 * recoil, view.height / 2 - 9 * recoil);
   ctx.scale(zoom, zoom);
   ctx.translate(-p.x, -p.y);
-  paintVictim(ctx, game, art, shot);
-  paintCreature(ctx, shot.predator, game.time + age, .84 + .16 * shot.lock, 0, art);
+  paintBiteLayers(ctx, game, art, shot);
   ctx.translate(p.x, p.y);
   paintImpact(ctx, age - CAPTURE.crunchAt);
   ctx.restore();
 }
 
 /** Keep the body behind the moving teeth. Only the pull of the eel rotates it after death. */
-function paintAmbush(ctx, game, dying, art, shot) {
-  const { age, direction } = game.ending;
-  const { predator, victim, close, haul, approach } = shot;
+function paintLimpBody(ctx, game, dying, art, shot) {
+  const { direction } = game.ending;
+  const { victim, close, haul, approach } = shot;
   const p = dying.player;
   ctx.save();
   ctx.translate(victim.x, victim.y);
@@ -287,11 +335,6 @@ function paintAmbush(ctx, game, dying, art, shot) {
   // Brief reflected light from the mouth reveals the angler without relighting the bulb.
   paintAngler(ctx, { ...dying, lightMix: .8 * approach ** 5 }, art.angler);
   paintBulb(ctx, dying);
-  ctx.restore();
-  paintCreature(ctx, predator, game.time + age, 1, 0, art);
-  ctx.save();
-  ctx.translate(p.x, p.y);
-  paintImpact(ctx, age - STARVATION.crunchAt);
   ctx.restore();
 }
 
@@ -306,7 +349,9 @@ function paintStarvation(ctx, view, game, dying, art, reduced) {
   ctx.scale(zoom, zoom);
   ctx.translate(-p.x, -p.y);
   if (shot) {
-    paintAmbush(ctx, game, dying, art, shot);
+    paintBiteLayers(ctx, game, art, shot, dying);
+    ctx.translate(dying.player.x, dying.player.y);
+    paintImpact(ctx, age - STARVATION.crunchAt);
     ctx.restore();
     return;
   }
@@ -398,9 +443,14 @@ export function createRenderer(canvas) {
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
       if (isTitle) return;
-      if (!game.ending) return paintWorld(ctx, view, game, art, intensity);
+      if (!game.ending) {
+        paintWorld(ctx, view, game, art, intensity);
+        paintVision(ctx, view, game, reduced.matches);
+        return;
+      }
       if (sinking) paintStarvation(ctx, view, game, sinking, art, reduced.matches);
       else paintCapture(ctx, view, game, art, reduced.matches);
+      paintVision(ctx, view, game, reduced.matches);
       darken(ctx, view, fade);
     }
   };

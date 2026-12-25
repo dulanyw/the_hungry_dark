@@ -1,6 +1,7 @@
 import { EEL, clamp } from './config.mjs';
 import { glow } from './ocean.mjs';
 import { closure } from './ending.mjs';
+import { fishPose } from './swim.mjs';
 
 // Landmarks in the original 2172 x 724 artwork. The collision center stays inside the jaws.
 const SCALE = EEL.width / 2172;
@@ -9,6 +10,26 @@ const HINGE = { x: 1440, y: 330 };
 const NECK = { x: 1280, y: 305 };
 const SEGMENT = 40;
 const BUFFER = { x: -110, y: -400, width: 2500, height: 1500 };
+
+// Trace the near gum lines and individual fangs in atlas pixels. The recesses between
+// them leave the second tooth row and the back of the throat behind a trapped fish.
+const UPPER_RIM = 'M1350 0 H2172 V190 L2134 94 ' +
+  'L2100 55 Q2151 131 2102 247 Q2130 126 2068 67 ' +
+  'L2051 68 Q2063 109 2053 146 L2038 95 Q2069 208 2013 303 Q2050 189 1985 82 ' +
+  'L1977 92 Q2021 157 1965 242 Q1997 152 1948 96 ' +
+  'L1944 101 Q1956 137 1938 154 L1928 107 L1910 116 Q1935 179 1880 238 ' +
+  'Q1908 179 1883 124 L1872 128 L1864 163 L1857 129 L1842 135 Q1855 170 1828 206 ' +
+  'Q1840 166 1819 134 L1804 145 Q1808 201 1777 239 Q1798 187 1776 149 ' +
+  'L1765 154 L1752 202 L1751 160 L1736 166 Q1732 215 1702 239 ' +
+  'Q1728 193 1710 170 Q1565 215 1524 345 L1400 415Z';
+const LOWER_RIM = 'M1370 724 V350 L1505 348 Q1541 442 1644 357 ' +
+  'Q1631 415 1584 440 Q1646 420 1670 369 Q1667 434 1611 466 ' +
+  'L1640 481 Q1670 460 1679 422 L1665 497 L1707 451 L1690 510 L1729 469 ' +
+  'L1709 526 L1733 535 Q1761 501 1759 459 Q1772 502 1756 547 ' +
+  'L1789 505 L1777 551 L1790 558 Q1820 530 1820 463 Q1835 537 1811 568 ' +
+  'L1840 575 Q1890 525 1884 447 Q1911 520 1869 582 L1903 586 L1916 550 ' +
+  'L1922 588 L1937 589 Q1985 510 1951 419 Q1992 465 1977 593 ' +
+  'Q2052 588 2084 539 Q2169 416 2107 300 H2172 V724Z';
 
 /** Ease between anatomical limits without a jump in speed at full extension. */
 function smooth(t) {
@@ -75,6 +96,8 @@ export function loadGulper() {
     art.skin = cut(image, 'M0 0 H1320 V545 L1260 510 L1150 451 L1010 439 L880 418 L720 432 H0Z');
     art.jaw = cut(image, 'M1220 380 ' + opening + ' V724 H1220Z');
     art.skull = cut(image, 'M1256 0 V508 Q1340 555 1460 590 Q1340 472 1370 367 ' + opening + ' V0Z');
+    art.upperRim = new Path2D(UPPER_RIM);
+    art.lowerRim = new Path2D(LOWER_RIM);
     art.layer = layer;
   };
   image.src = 'art/gulper.png';
@@ -116,19 +139,37 @@ function barbels(ctx, eel) {
   }
 }
 
-/** Pivot the mandible behind the cheek. Dark throat tissue covers the gap at the joint. */
-function head(ctx, art, open) {
-  ctx.fillStyle = '#0e060d';
-  ctx.beginPath();
-  ctx.ellipse(1430, 335, 164, 142, 0, 0, Math.PI * 2);
-  ctx.fill();
+/** Apply exactly the same hinge rotation to the full mandible and its near teeth. */
+function jaws(ctx, art, open, front) {
   ctx.save();
   ctx.translate(HINGE.x, HINGE.y);
   ctx.rotate(-.49 * (1 - open));
   ctx.translate(-HINGE.x, -HINGE.y);
+  if (front) ctx.clip(art.lowerRim);
   ctx.drawImage(art.jaw, 0, 0);
   ctx.restore();
+  ctx.save();
+  if (front) ctx.clip(art.upperRim);
   ctx.drawImage(art.skull, 0, 0);
+  ctx.restore();
+}
+
+/** Restore only the near-side teeth over the victim in world space, from either direction. */
+export function paintNearJaws(ctx, art, eel, time) {
+  if (!art.layer) return;
+  const open = gape(eel, time);
+  const { facing, pitch } = fishPose(eel.angle);
+  ctx.save();
+  ctx.translate(eel.x, eel.y);
+  ctx.scale(facing, 1);
+  ctx.rotate(pitch + EEL.headTilt * (1 - open));
+  ctx.save();
+  ctx.scale(SCALE, SCALE);
+  ctx.translate(-MOUTH.x, -MOUTH.y);
+  jaws(ctx, art, open, true);
+  ctx.restore();
+  paintEye(ctx, eel, time, 1);
+  ctx.restore();
 }
 
 /** Mask the distant body during stalking. Reveal the entire tail by the end of the windup. */
@@ -143,6 +184,18 @@ function falloff(ctx, strength) {
   ctx.fillRect(BUFFER.x, BUFFER.y, BUFFER.width, BUFFER.height);
 }
 
+/** Keep the eye above the skull, including when the upper jaw hides the angler's tail. */
+function paintEye(ctx, eel, time, opacity) {
+  const pulse = .8 + .2 * Math.sin(time * 5 + eel.phase);
+  const eyeX = (1786 - MOUTH.x) * SCALE;
+  const eyeY = (85 - MOUTH.y) * SCALE;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = Math.sqrt(opacity);
+  glow(ctx, eyeX, eyeY, 36, '#f74c1c', pulse * .58);
+  glow(ctx, eyeX, eyeY, 11, '#ff792c', pulse);
+  glow(ctx, eyeX, eyeY, 3, '#fff0c2', 1);
+}
+
 /** Assemble in source coordinates, then rock the complete skull upward as it opens. */
 export function paintGulper(ctx, art, eel, time, light, outline) {
   const open = gape(eel, time);
@@ -154,13 +207,15 @@ export function paintGulper(ctx, art, eel, time, light, outline) {
   layer.translate(-BUFFER.x, -BUFFER.y);
   barbels(layer, eel);
   body(layer, art.skin, eel);
-  head(layer, art, open);
+  layer.fillStyle = '#0e060d';
+  layer.beginPath();
+  layer.ellipse(1430, 335, 164, 142, 0, 0, Math.PI * 2);
+  layer.fill();
+  jaws(layer, art, open, false);
   falloff(layer, pass ? 0 : 1 - open);
   layer.restore();
 
   const pulse = .8 + .2 * Math.sin(time * 5 + eel.phase);
-  const eyeX = (1786 - MOUTH.x) * SCALE;
-  const eyeY = (85 - MOUTH.y) * SCALE;
   ctx.globalAlpha = Math.max(light, outline);
   ctx.rotate(EEL.headTilt * (1 - open));
   glow(ctx, -28, 0, 146, '#541630', .43 * light);
@@ -169,8 +224,5 @@ export function paintGulper(ctx, art, eel, time, light, outline) {
     BUFFER.width * SCALE, BUFFER.height * SCALE);
   ctx.globalCompositeOperation = 'lighter';
   glow(ctx, -56, 0, 54, '#d94422', pulse * (.15 + .3 * open) * light);
-  ctx.globalAlpha = Math.sqrt(ctx.globalAlpha);
-  glow(ctx, eyeX, eyeY, 36, '#f74c1c', pulse * .58);
-  glow(ctx, eyeX, eyeY, 11, '#ff792c', pulse);
-  glow(ctx, eyeX, eyeY, 3, '#fff0c2', 1);
+  if (eel.state !== 'caught' && eel.state !== 'ambush') paintEye(ctx, eel, time, ctx.globalAlpha);
 }

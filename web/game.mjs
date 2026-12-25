@@ -3,6 +3,7 @@ import { spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
 import { createSwim, updateSwim, updateWake } from './swim.mjs';
 import { beginStarvation } from './ending.mjs';
+import { createHeart } from './heartbeat.mjs';
 
 /** Keep the initial feeding pocket distinct from the population scattered through the trench. */
 function solitaryPrey(player, counts) {
@@ -30,7 +31,7 @@ export function createGame(level = 'normal') {
     creatures.push(spawn(kind, player.x + Math.cos(angle) * (111 + i * 8), player.y + Math.sin(angle) * (111 + i * 8)));
   }
   return { field: FIELD, player, creatures, difficulty, vacancies: [], nextSpawn: Infinity,
-    swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
+    heart: createHeart(), swim: createSwim(), lure: { x: player.x + RULES.lureRadius, y: player.y },
     cells: indexCreatures(creatures), waves: [], threat: null, encounter: null,
     time: 0, biomass: 0, score: 0, death: '', ending: null, feed: 0, lightMix: 0 };
 }

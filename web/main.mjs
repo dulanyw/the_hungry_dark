@@ -5,6 +5,7 @@ import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
 import { DIFFICULTY, difficultyKey } from './config.mjs';
 import { advanceEnding } from './ending.mjs';
+import { advanceHeartbeat } from './heartbeat.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -183,11 +184,13 @@ function showMenu(title, action) {
 
 /** Simulate active runs and paint the current view using a bounded frame delta. */
 function frame(timestamp) {
-  const dt = lastFrame === undefined ? 0 : Math.min(.04, (timestamp - lastFrame) / 1000);
+  const elapsed = lastFrame === undefined ? 0 : (timestamp - lastFrame) / 1000;
+  const dt = Math.min(.04, elapsed);
   lastFrame = timestamp;
   if (mode !== 'paused') drift += dt;
   if (mode === 'playing') {
     step(game, input.read(renderer.camera), dt, updateSenses, renderer.camera);
+    if (!game.ending) advanceHeartbeat(game, elapsed);
     if (soundEnabled) audio.update(game);
     updateHud();
     if (game.death) finishDive();

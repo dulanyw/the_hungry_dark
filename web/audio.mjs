@@ -1,5 +1,4 @@
-import { CAPTURE, EEL, RULES, STARVATION, clamp, distance } from './config.mjs';
-import { visibility } from './senses.mjs';
+import { CAPTURE, HEART, RULES, STARVATION, clamp, distance } from './config.mjs';
 import { createVoices } from './voices.mjs';
 
 /** Insert a gain stage before a destination and return its input. */
@@ -41,28 +40,6 @@ function bearing(player, source) {
   return .88 * (source.x - player.x) / Math.max(22, distance(player, source));
 }
 
-/** Follow audible warnings and close visible passes without giving away a silent stalker. */
-export function heartbeatTarget(game) {
-  const { player, threat } = game;
-  const eel = game.creatures.find(c => c.kind === 'eel');
-  const gap = eel ? distance(eel, player) : Infinity;
-  const visible = eel && visibility(game, eel).light > .08;
-  const approaching = eel && eel.state !== 'submerged' && eel.state !== 'recover';
-  const close = approaching ? clamp((EEL.stalkRadius - gap) / (EEL.stalkRadius - EEL.biteRadius), 0, 1) : 0;
-  const warning = threat ? .36 + .15 * threat.strength : 0;
-  const presence = visible ? .48 + .52 * close : 0;
-  const nearby = approaching && gap < RULES.preyRange ? .55 + .45 * close : 0;
-  const danger = Math.max(warning, threat?.hunting ? .72 : 0, presence, nearby);
-  const energy = clamp(player.energy / RULES.energy, 0, 1);
-  const hunger = (1 - energy) ** 4;
-  const critical = clamp((.22 - energy) / .12, 0, 1);
-  return {
-    bpm: 52 + 102 * danger + (26 * hunger + 20 * critical) * (1 - .55 * danger),
-    volume: .055 + .05 * danger + .66 * hunger + .37 * critical,
-    masking: .68 * critical
-  };
-}
-
 /** Mix continuous sounds and newly emitted game events using the audio clock. */
 export function createMix(context, voices, game) {
   const output = level(context, context.destination, 0);
@@ -77,9 +54,6 @@ export function createMix(context, voices, game) {
   const water = bed(context, voices.water, limiter);
   const eel = bed(context, voices.eel, limiter, echo);
   const heart = level(context, limiter, 0);
-  let heartTime = context.currentTime;
-  let bpm = 52;
-  let phase = .7;
   const played = new WeakSet(game.waves);
   const active = new Set();
   let lastPulse = -1;
@@ -97,20 +71,6 @@ export function createMix(context, voices, game) {
     active.add(source);
     source.onended = () => active.delete(source);
     source.start(when);
-  }
-
-  /** Integrate tempo without repitching the heartbeat. Schedule just ahead of the next frame. */
-  function pulse(target, now) {
-    const dt = clamp(now - heartTime, 0, .1);
-    heartTime = now;
-    bpm += (target.bpm - bpm) * (1 - Math.exp(-dt * (target.bpm > bpm ? 6 : 1.55)));
-    heart.gain.setTargetAtTime(target.volume, now, .075);
-    phase += dt * bpm / 60;
-    const until = (1 - phase) * 60 / bpm;
-    if (until <= .04) {
-      trigger('heart', heart, 1, now + Math.max(0, until));
-      phase -= 1;
-    }
   }
 
   /** Position an impulse at its point of origin and feed the shared echo. */
@@ -195,8 +155,9 @@ export function createMix(context, voices, game) {
     eel.volume.setTargetAtTime(0, now, .12);
     heart.gain.setTargetAtTime(0, now, caught ? .035 : .24);
     if (!caught) {
-      if (crossed(.46)) trigger('heart', level(context, limiter, .65), .9);
-      if (crossed(1.37)) trigger('heart', level(context, limiter, .31), .75);
+      for (const beat of HEART.last) {
+        if (crossed(beat.at)) trigger('heart', level(context, limiter, beat.strength), beat.rate);
+      }
       if (crossed(STARVATION.lastGlimmer)) play('lightOff', .2, 0, .52);
       if (crossed(STARVATION.rushAt)) play('rush', .67, -.78 * direction);
     }
@@ -210,9 +171,10 @@ export function createMix(context, voices, game) {
     update(game) {
       const now = context.currentTime;
       if (game.ending) return endingSound(game.ending, now);
-      const target = heartbeatTarget(game);
-      pulse(target, now);
-      currents(game, now, target.masking);
+      const { volume, delay, masking } = game.heart;
+      heart.gain.setTargetAtTime(volume, now, .075);
+      if (delay !== null) trigger('heart', heart, 1, now + delay);
+      currents(game, now, masking);
       predator(game.threat, now);
       creatures(game);
       actions(game);

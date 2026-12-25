@@ -4,7 +4,8 @@ import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, RULES, STARVATION, distance } from '../web/config.mjs';
 import { advanceEnding, ambushPose, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
-import { createMix, heartbeatTarget } from '../web/audio.mjs';
+import { createMix } from '../web/audio.mjs';
+import { advanceHeartbeat, heartbeatTarget, vision } from '../web/heartbeat.mjs';
 import { createVoices } from '../web/voices.mjs';
 import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
@@ -498,19 +499,53 @@ test('heartbeat distinguishes hidden, heard and close eels and swells at low ene
   const hungry = heartbeatTarget(game);
   p.energy = 9;
   const critical = heartbeatTarget(game);
-  assert.ok(calm.volume < hungry.volume && critical.volume > 3 * hungry.volume);
+  assert.ok(calm.volume > .15 && calm.volume < hungry.volume && critical.volume > 1.25);
+  assert.ok(critical.volume > 3 * hungry.volume);
   assert.ok(critical.bpm > hungry.bpm && critical.masking > .5);
   p.energy = 100;
   assert.deepEqual(heartbeatTarget(game), calm);
 });
 
+test('vision follows both thuds without audio and opens after feeding or death', () => {
+  const game = createGame();
+  game.creatures = [];
+  const sample = () => vision(game, false);
+  assert.deepEqual(sample(), { tunnel: 0, pulse: 0 });
+  for (let i = 0; i < 31; i++) advanceHeartbeat(game, .01);
+  assert.ok(game.heart.delay > 0 && game.heart.delay <= .04);
+  assert.equal(sample().pulse, 0);
+  const advance = seconds => {
+    for (let i = 0; i < Math.round(seconds * 100); i++) advanceHeartbeat(game, .01);
+    return sample();
+  };
+  const first = advance(.065);
+  const trough = advance(.13);
+  const second = advance(.03);
+  assert.ok(first.pulse > second.pulse && second.pulse > trough.pulse);
+  assert.equal(first.tunnel, 0);
+  game.player.energy = 26;
+  const hungry = advance(1);
+  game.player.energy = 4;
+  const starved = advance(1);
+  assert.ok(hungry.tunnel > .25 && starved.tunnel > .8);
+  assert.deepEqual(vision(game, true), { tunnel: starved.tunnel, pulse: 0 });
+  game.ending = { kind: 'starvation', age: .49 };
+  assert.ok(sample().pulse > .7);
+  game.ending.age = STARVATION.stillAt;
+  assert.deepEqual(sample(), { tunnel: 0, pulse: 0 });
+  game.ending = null;
+  game.player.energy = 100;
+  assert.ok(advance(1.5).tunnel < .001);
+});
+
 test('each ending plays its own cue once before the bass sting, including after unmute', () => {
   const events = [];
+  const starts = [];
   // Record source starts while exercising the actual procedural sample generators.
   const param = () => ({ setTargetAtTime() {} });
   const node = () => ({
     connect(to) { return to; }, disconnect() {}, stop() {},
-    start() { events.push(this.buffer); },
+    start(at) { events.push(this.buffer); starts.push(at); },
     gain: param(), frequency: param(), pan: param(), playbackRate: param(), delayTime: param(),
     threshold: param(), knee: param(), ratio: param(), attack: param(), release: param()
   });
@@ -571,7 +606,12 @@ test('each ending plays its own cue once before the bass sting, including after 
     const start = events.length;
     for (let i = 0; i < 360; i++) {
       context.currentTime += 1 / 60;
+      advanceHeartbeat(dive, 1 / 60);
       active.update(dive);
+      if (dive.heart.delay !== null) {
+        assert.equal(events.at(-1), voices.heart);
+        assert.equal(starts.at(-1), context.currentTime - dive.heart.age);
+      }
     }
     const total = events.slice(start).filter(buffer => buffer === voices.heart).length;
     assert.ok(energy === 100 ? total === 5 || total === 6 : total >= 9);
