@@ -179,7 +179,7 @@ function frame(timestamp) {
     updateHud();
     if (game.death) endGame();
   }
-  renderer.paint(game, mode === 'paused' ? 0 : dt, drift, mode === 'title');
+  renderer.paint(game, drift, mode === 'title');
   requestAnimationFrame(frame);
 }
 

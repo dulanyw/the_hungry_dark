@@ -7,6 +7,25 @@ const SCALE = .058;
 const BODY = { width: 1216, height: 887, x: 542, y: 413 };
 const HINGE = { x: 3.1, y: 4 };
 const FIN = { x: 1240, y: 128, width: 534, height: 592 };
+const DARK = '#01040b';
+
+/** Trace only the edges of the folded fan. Use the painted fin's span and pivot. */
+function fanOutline(ctx, span, height) {
+  const x = -span, y = height;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(.1 * x, -.19 * y, .32 * x, -.45 * y, .58 * x, -.43 * y);
+  ctx.quadraticCurveTo(.32 * x, -.28 * y, .59 * x, -.32 * y);
+  ctx.quadraticCurveTo(.72 * x, -.35 * y, .82 * x, -.26 * y);
+  ctx.quadraticCurveTo(.45 * x, -.33 * y, .68 * x, -.14 * y);
+  ctx.quadraticCurveTo(.85 * x, -.12 * y, .93 * x, -.02 * y);
+  ctx.bezierCurveTo(.47 * x, -.18 * y, .69 * x, .08 * y, .87 * x, .21 * y);
+  ctx.quadraticCurveTo(.46 * x, .06 * y, .81 * x, .39 * y);
+  ctx.quadraticCurveTo(.37 * x, .25 * y, .58 * x, .48 * y);
+  ctx.bezierCurveTo(.24 * x, .34 * y, .24 * x, .1 * y, 0, .06 * y);
+  ctx.fill();
+  ctx.stroke();
+}
 
 /** Cache each rigid piece once. Trim the jaw along the mouth opening, overlapping at the hinge. */
 function piece(image, x, y, width, height, mask) {
@@ -44,7 +63,8 @@ function fan(ctx, fin, x, y, pitch, length, height, yaw, opacity) {
   ctx.rotate(pitch);
   ctx.globalAlpha *= opacity;
   const span = length * Math.cos(yaw);
-  ctx.drawImage(fin, -.95 * span, -.475 * height, span, height);
+  if (fin) ctx.drawImage(fin, -.95 * span, -.475 * height, span, height);
+  else fanOutline(ctx, span, height);
   ctx.restore();
 }
 
@@ -57,16 +77,21 @@ function tail(ctx, fin, s) {
   const sweep = Math.sin(s.phase - 2.65) * (.24 + .82 * s.drive);
   fan(ctx, fin, end.x + 1, end.y, tilt - .2 * Math.cos(s.phase - 2.75),
     29, 36 + 5 * s.brake, sweep, .98);
+  ctx.beginPath();
+  for (const joint of joints) ctx.lineTo(joint.x, joint.y - joint.radius);
+  for (let i = joints.length - 1; i >= 0; i--) ctx.lineTo(joints[i].x, joints[i].y + joints[i].radius);
+  ctx.closePath();
+  if (!fin) {
+    ctx.fill();
+    ctx.stroke();
+    return;
+  }
   const skin = ctx.createLinearGradient(0, -10, 0, 8);
   skin.addColorStop(0, '#559db2');
   skin.addColorStop(.38, '#16384b');
   skin.addColorStop(.7, '#071627');
   skin.addColorStop(1, '#21566e');
   ctx.fillStyle = skin;
-  ctx.beginPath();
-  for (const joint of joints) ctx.lineTo(joint.x, joint.y - joint.radius);
-  for (let i = joints.length - 1; i >= 0; i--) ctx.lineTo(joints[i].x, joints[i].y + joints[i].radius);
-  ctx.closePath();
   ctx.fill();
   ctx.strokeStyle = '#6dc9d85c';
   ctx.lineWidth = .52;
@@ -104,7 +129,7 @@ function fins(ctx, fin, s, near) {
 }
 
 /** A flexible arched illicium is pinned to the brow and to the same bulb the prey follow. */
-function stalk(ctx, game, pose) {
+function stalk(ctx, game, pose, outline) {
   const { swim: s, lightMix: light } = game;
   const tip = localPoint(pose, game.lure);
   const bow = -55 + s.drag * .8 + s.sway * .28 + 1.7 * Math.sin(game.time * 2.6 - .75);
@@ -112,6 +137,10 @@ function stalk(ctx, game, pose) {
   const curve = new Path2D();
   curve.moveTo(8, -18);
   curve.bezierCurveTo(12 - lean, bow, tip.x - lean * .58, bow + tip.y * .74, tip.x, tip.y);
+  if (outline) {
+    ctx.stroke(curve);
+    return;
+  }
   const sheen = ctx.createLinearGradient(8, -18, tip.x, tip.y);
   sheen.addColorStop(0, '#4485a3');
   sheen.addColorStop(.5, '#84c3d5');
@@ -140,6 +169,15 @@ function jaw(ctx, game, art, pose) {
   ctx.translate(HINGE.x, HINGE.y);
   ctx.rotate(-.12 + .033 * Math.sin(time * 3.1) + gape);
   ctx.translate(-HINGE.x, -HINGE.y);
+  if (!art) {
+    const edge = new Path2D(
+      'M4 4 Q9 8 14 8 L14 5 L16 9 L20 10 Q21 7 19 4 Q23 7 23 10 L26 11 ' +
+      'Q28 8 26 3 Q30 6 29 11 L32 12 Q33 6 31 1 Q36 7 35 15 Q19 27 -1 26');
+    ctx.fill(edge);
+    ctx.stroke(edge);
+    ctx.restore();
+    return;
+  }
   ctx.lineWidth = .46;
   ctx.strokeStyle = '#6db1c6b5';
   for (let i = 0; i < 4; i++) {
@@ -169,19 +207,40 @@ function reflections(ctx, game) {
   ctx.restore();
 }
 
-/** Draw from the far fin to the near shoulder in the skull's upright coordinate frame. */
-export function paintRig(ctx, game, art) {
+/** Use the same moving joints for both layers. Without artwork, trace only the contour. */
+export function paintRig(ctx, game, art = null) {
   const pose = bodyPose(game);
   ctx.save();
   ctx.translate(pose.x, pose.y);
   ctx.scale(pose.facing, 1);
   ctx.rotate(pose.pitch);
-  tail(ctx, art.fin, game.swim);
-  fins(ctx, art.fin, game.swim, false);
-  stalk(ctx, game, pose);
-  ctx.drawImage(art.body, -BODY.x * SCALE, -BODY.y * SCALE, BODY.width * SCALE, BODY.height * SCALE);
+  if (!art) {
+    const rim = ctx.createLinearGradient(0, -36, 0, 30);
+    rim.addColorStop(0, '#82c5d4b8');
+    rim.addColorStop(.42, '#6caac4a6');
+    rim.addColorStop(1, '#47789d8f');
+    ctx.strokeStyle = rim;
+    ctx.fillStyle = DARK;
+    ctx.lineWidth = .85;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+  }
+  tail(ctx, art?.fin, game.swim);
+  fins(ctx, art?.fin, game.swim, false);
+  stalk(ctx, game, pose, !art);
+  if (art) {
+    ctx.drawImage(art.body, -BODY.x * SCALE, -BODY.y * SCALE, BODY.width * SCALE, BODY.height * SCALE);
+  } else {
+    const edge = new Path2D(
+      'M-26 -8 Q-9 -31 10 -20 L9 -22 Q13 -21 15 -18 L18 -17 L17 -20 Q21 -19 22 -16 ' +
+      'Q32 -14 34 -11 Q36 -8 35 -3 Q34 -7 31 -9 L32 -2 L28 -8 L26 -7 Q28 -4 26 -1 ' +
+      'L23 -6 L21 -5 L21 -1 L19 -4 L16 -3 L15 1 L14 -1 Q10 2 3 4 Q18 13 26 13 ' +
+      'Q21 24 -1 26 Q-21 24 -26 6');
+    ctx.fill(edge);
+    ctx.stroke(edge);
+  }
   jaw(ctx, game, art, pose);
-  fins(ctx, art.fin, game.swim, true);
-  reflections(ctx, game);
+  fins(ctx, art?.fin, game.swim, true);
+  if (art) reflections(ctx, game);
   ctx.restore();
 }

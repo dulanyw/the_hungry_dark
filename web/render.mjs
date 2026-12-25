@@ -1,8 +1,8 @@
-import { RULES, FIELD, between, clamp } from './config.mjs';
+import { RULES, clamp } from './config.mjs';
 import { visibility } from './senses.mjs';
 import { WAKE_LIFE } from './swim.mjs';
 import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
-import { createOcean, glow, paintReef } from './ocean.mjs';
+import { createOcean, glow, paintLimits } from './ocean.mjs';
 
 const TAU = Math.PI * 2;
 
@@ -89,7 +89,7 @@ function illuminate(ctx, game) {
   const intensity = lightMix * (.94 + .06 * Math.sin(time * 4.5));
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, player.x, player.y, 88, '#215a78', .21);
+  glow(ctx, player.x, player.y, 88, '#215a78', .21 * intensity);
   glow(ctx, lure.x, lure.y, RULES.lightRadius * 1.15, '#0c796e', intensity * .56);
   glow(ctx, lure.x, lure.y, RULES.lightRadius * .62, '#25b4ae', intensity * .53);
   glow(ctx, lure.x, lure.y, 43, '#4cf7df', intensity * .52);
@@ -122,7 +122,7 @@ function paintBite(ctx, game) {
   ctx.translate(p.x, p.y);
   ctx.rotate(p.angle);
   const snap = Math.sin(p.bite / RULES.biteDelay * Math.PI);
-  glow(ctx, 37, 0, 32, '#94ebe9', snap * .22);
+  glow(ctx, 37, 0, 32, '#94ebe9', snap * .22 * game.lightMix);
   if (game.feed) {
     const age = game.feed / .7;
     glow(ctx, 25, 0, 54, '#64ffcb', age * .59);
@@ -144,17 +144,24 @@ function paintBulb(ctx, game) {
   const pulse = .8 + Math.sin(time * 4) * .14;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, lure.x, lure.y, 19, '#80ffef', .09 + pulse * lightMix);
-  glow(ctx, lure.x, lure.y, 8, '#beffef', .19 + pulse * lightMix);
+  glow(ctx, lure.x, lure.y, 19, '#80ffef', (.09 + pulse) * lightMix);
+  glow(ctx, lure.x, lure.y, 8, '#beffef', (.19 + pulse) * lightMix);
   const radius = 2.6 + (1.6 + pulse * .6) * lightMix;
-  const core = ctx.createRadialGradient(lure.x - .8, lure.y - .9, .1, lure.x, lure.y, radius);
-  core.addColorStop(0, '#f3ffff');
-  core.addColorStop(.58, game.player.light ? '#a5fff5' : '#50909d');
-  core.addColorStop(1, game.player.light ? '#1eb4ca' : '#1f485e');
-  ctx.fillStyle = core;
   ctx.beginPath();
   ctx.ellipse(lure.x, lure.y, radius * .93, radius * 1.12, game.swim.pitch * game.swim.facing, 0, TAU);
-  ctx.fill();
+  ctx.lineWidth = .85;
+  ctx.strokeStyle = '#89cfdf';
+  ctx.globalAlpha = .63 * (1 - lightMix);
+  ctx.stroke();
+  if (lightMix > .001) {
+    const core = ctx.createRadialGradient(lure.x - .8, lure.y - .9, .1, lure.x, lure.y, radius);
+    core.addColorStop(0, '#f3ffff');
+    core.addColorStop(.58, '#a5fff5');
+    core.addColorStop(1, '#1eb4ca');
+    ctx.globalAlpha = lightMix;
+    ctx.fillStyle = core;
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -197,11 +204,11 @@ function vignette(ctx, view, hurt) {
 }
 
 /** Compose the active world in simulation units so light and bite distances match input. */
-function paintWorld(ctx, view, game, gardens, art, dt, intensity) {
+function paintWorld(ctx, view, game, art, intensity) {
   ctx.save();
   ctx.scale(view.zoom, view.zoom);
   ctx.translate(-view.x, -view.y);
-  paintReef(ctx, game, gardens, dt);
+  paintLimits(ctx, game.player);
   if (game.encounter) apparition(ctx, game.encounter, game.time - game.encounter.start, intensity);
   illuminate(ctx, game);
   paintWake(ctx, game);
@@ -213,10 +220,10 @@ function paintWorld(ctx, view, game, gardens, art, dt, intensity) {
   vignette(ctx, view, game.player.hurt);
 }
 
-/** Follow the player with a short velocity lead. Snap to center on resize and restart. */
-function follow(view, p, amount) {
-  view.x += (p.x - view.width / (2 * view.zoom) + p.vx * .25 - view.x) * amount;
-  view.y += (p.y - view.height / (2 * view.zoom) + p.vy * .25 - view.y) * amount;
+/** Anchor the throttle's neutral point so camera movement cannot steer the fish. */
+function follow(view, p) {
+  view.x = p.x - view.width / (2 * view.zoom);
+  view.y = p.y - view.height / (2 * view.zoom);
 }
 
 /** Own the camera and the reusable drawing resources for this canvas. */
@@ -225,7 +232,6 @@ export function createRenderer(canvas) {
   const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
   const ocean = createOcean();
   const art = loadSeaLife();
-  const gardens = [];
   let scale = 1;
   let player;
 
@@ -237,26 +243,21 @@ export function createRenderer(canvas) {
     view.zoom = clamp(Math.min(view.width / 805, view.height / 505), 1, 2.4);
     canvas.width = Math.round(view.width * scale);
     canvas.height = Math.round(view.height * scale);
-    if (player) follow(view, player, 1);
+    if (player) follow(view, player);
   }
   window.addEventListener('resize', resize);
   resize();
 
   return {
     camera: view,
-    /** Place fresh corals and center on the current run. */
+    /** Center on the current run before the first pointer event. */
     reset(game) {
       player = game.player;
-      follow(view, player, 1);
-      gardens.length = 0;
-      for (let i = 0; i < 110; i++) {
-        gardens.push({ x: between(30, FIELD.width - 30), y: between(30, FIELD.height - 30),
-          rotation: between(-.9, .9), size: between(25, 85), memory: 0 });
-      }
+      follow(view, player);
     },
     /** Render one frame. Menu drift is independent from simulation time. */
-    paint(game, dt, time, isTitle) {
-      follow(view, game.player, 1 - Math.exp(-8 * dt));
+    paint(game, time, isTitle) {
+      follow(view, game.player);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const age = game.encounter ? game.time - game.encounter.start : Infinity;
       const intensity = age < RULES.encounterDuration ? Math.sin(age / RULES.encounterDuration * Math.PI) : 0;
@@ -267,7 +268,7 @@ export function createRenderer(canvas) {
         power: game.lightMix
       };
       ocean.paint(ctx, view, time, isTitle, light, 1 - intensity * .9);
-      if (!isTitle) paintWorld(ctx, view, game, gardens, art, dt, intensity);
+      if (!isTitle) paintWorld(ctx, view, game, art, intensity);
     }
   };
 }

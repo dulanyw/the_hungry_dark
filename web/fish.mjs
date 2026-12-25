@@ -128,9 +128,24 @@ function angler(ctx, p, time, light) {
   trace(ctx, 'M-14 10 Q-2 13 2 5 M-9 14 Q-1 15 5 11 M-4 17 Q3 17 6 15', null, '#6189ac97');
 }
 
-/** Reflect the lure endpoint into the upright body frame so its stalk stays attached. */
+/** Crossfade from sensed contours to lit anatomy, including while the atlas loads. */
 export function paintAngler(ctx, game, art) {
-  if (art.body) return paintRig(ctx, game, art);
+  const light = game.lightMix;
+  ctx.save();
+  if (light < .999) {
+    ctx.globalAlpha = 1 - light;
+    paintRig(ctx, game);
+  }
+  if (light > .001) {
+    ctx.globalAlpha = light;
+    if (art.body) paintRig(ctx, game, art);
+    else fallbackAngler(ctx, game);
+  }
+  ctx.restore();
+}
+
+/** Reflect the lure endpoint into the upright body frame so its stalk stays attached. */
+function fallbackAngler(ctx, game) {
   const p = game.player;
   const pose = fishPose(p.angle, p.facing);
   const dx = (game.lure.x - p.x) * pose.facing;

@@ -109,23 +109,27 @@ function shafts(ctx, w, h, time) {
   ctx.restore();
 }
 
-/** Move distant cliffs slowly in response to the camera and shade the trench with depth. */
-function canyon(ctx, view, image, time) {
+/** Leave open water without fixed landmarks. Only light falloff hints at depth. */
+function water(ctx, view, time) {
   const { width, height, zoom } = view;
-  const across = (view.x + width / (2 * zoom)) / FIELD.width;
   const depth = (view.y + height / (2 * zoom)) / FIELD.height;
-  const w = Math.max(width * 1.13, height * 1.42);
-  const h = Math.max(height * 1.14, w * .54);
-  ctx.globalAlpha = .45 - .25 * depth;
-  if (image.naturalWidth) ctx.drawImage(image, (width - w) * across, (height - h) * depth, w, h);
-  ctx.globalAlpha = 1;
+  const shade = ctx.createLinearGradient(0, 0, 0, height);
+  shade.addColorStop(0, '#052032');
+  shade.addColorStop(.54, '#020a16');
+  shade.addColorStop(1, '#01030a');
+  ctx.save();
+  ctx.globalAlpha = .52 - .32 * depth;
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
   shafts(ctx, width, height, time);
 }
 
 /** Paint a rocky lip at each actual world limit, softened by the distance to the player. */
 function shelf(ctx, x, y, rotation, length, gap) {
-  if (gap > 850) return;
+  if (gap > 180) return;
   ctx.save();
+  ctx.globalAlpha = clamp((180 - gap) / 145, 0, 1) * .6;
   ctx.translate(x, y);
   ctx.rotate(rotation);
   const shade = ctx.createLinearGradient(0, -24, 0, 39);
@@ -146,58 +150,17 @@ function shelf(ctx, x, y, rotation, length, gap) {
   ctx.restore();
 }
 
-/** Reveal delicate, trailing coral colonies with motion and fading light memory. */
-export function paintReef(ctx, game, gardens, dt) {
-  const p = game.player;
+/** Show a wall only within touching distance of a physical limit. */
+export function paintLimits(ctx, p) {
   shelf(ctx, 0, 0, 0, FIELD.width, p.y);
   shelf(ctx, FIELD.width, 0, Math.PI / 2, FIELD.height, FIELD.width - p.x);
   shelf(ctx, FIELD.width, FIELD.height, Math.PI, FIELD.width, FIELD.height - p.y);
   shelf(ctx, 0, FIELD.height, -Math.PI / 2, FIELD.height, p.x);
-  for (const g of gardens) {
-    const dx = g.x - p.x;
-    const dy = g.y - p.y;
-    const gap = Math.hypot(dx, dy);
-    const lit = game.lightMix * clamp(1 - Math.hypot(g.x - game.lure.x, g.y - game.lure.y) / 215, 0, 1);
-    g.memory = Math.max(lit, g.memory - dt * .38);
-    if (gap > 550) continue;
-    const noise = p.noise * clamp(1 - gap / 335, 0, 1);
-    ctx.save();
-    ctx.translate(g.x, g.y);
-    ctx.rotate(g.rotation);
-    ctx.globalAlpha = Math.min(1, .09 * (1 - gap / 550) + g.memory * .65 + noise * .23);
-    ctx.beginPath();
-    ctx.moveTo(-7, 1);
-    ctx.quadraticCurveTo(-14, 23, -36, 34);
-    ctx.quadraticCurveTo(-10, 30, -4, 16);
-    ctx.quadraticCurveTo(6, 11, 8, 0);
-    ctx.strokeStyle = '#7a87bd';
-    ctx.lineWidth = .65;
-    ctx.stroke();
-    for (let i = 0; i < 13; i++) {
-      const height = g.size * (.7 + .3 * Math.sin(i * 16)) * Math.sin((i + 1) * .22);
-      const x = (i - 6) * 3.4;
-      const sway = Math.sin(game.time * .88 + g.rotation + i * .25) * 9;
-      ctx.beginPath();
-      ctx.moveTo(x * .3, 0);
-      ctx.bezierCurveTo(x, -height * .7, x + sway * 1.4, -height * .6, x + sway, -height);
-      ctx.strokeStyle = i % 3 ? '#7368a5' : '#65969d';
-      ctx.lineWidth = .8;
-      ctx.stroke();
-      const hue = i % 3 ? '#beb1fe' : '#7af3e3';
-      glow(ctx, x + sway, -height, 8, hue, .49);
-      ctx.fillStyle = hue;
-      ctx.beginPath();
-      ctx.ellipse(x + sway, -height, 1.1, 2.3, 0, 0, 2 * Math.PI);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
 }
 
 /** Own local artwork and reusable particle seeds for one canvas. */
 export function createOcean() {
   const title = loadPlate('angler');
-  const trench = loadPlate('trench');
   const snow = makeSnow();
   return {
     /** Paint the cover or the playfield in screen pixels. */
@@ -208,7 +171,7 @@ export function createOcean() {
         const bulb = cover(ctx, view, title, time);
         scatter(ctx, view, snow, time, bulb, .69);
       } else {
-        canyon(ctx, view, trench, time);
+        water(ctx, view, time);
         scatter(ctx, view, snow, time, light, dim * .7);
       }
     }
