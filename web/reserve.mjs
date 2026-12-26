@@ -186,6 +186,13 @@ function artery(ctx, { nodes, edge }, palette) {
   ctx.stroke(wall);
 }
 
+/** Paint the meter on an already centered 60-unit-high drawing surface. */
+export function paintReserve(ctx, width, fraction, age, reduced) {
+  const shape = reserveShape(width, fraction, age, reduced);
+  const palette = fraction <= HEART.criticalAt ? colors.critical : fraction <= .25 ? colors.low : colors.fed;
+  artery(ctx, shape, palette);
+}
+
 /** Size the transparent HUD independently of the camera. Preserve a numeric screen-reader value. */
 export function createReserve(canvas) {
   const ctx = canvas.getContext('2d');
@@ -204,11 +211,9 @@ export function createReserve(canvas) {
     const scale = canvas.height / 60;
     const inset = Math.min(canvas.width / scale * .055, 31);
     const width = canvas.width / scale - inset * 2;
-    const shape = reserveShape(width, fraction, game.heart.age, reduced.matches);
-    const palette = fraction <= HEART.criticalAt ? colors.critical : fraction <= .25 ? colors.low : colors.fed;
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, inset * scale, canvas.height / 2);
-    artery(ctx, shape, palette);
+    paintReserve(ctx, width, fraction, game.heart.age, reduced.matches);
   };
 }

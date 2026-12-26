@@ -271,7 +271,7 @@ function paintVision(ctx, view, game, reduced) {
 }
 
 /** Compose the active world in simulation units so light and bite distances match input. */
-function paintWorld(ctx, view, game, art, intensity) {
+export function paintWorld(ctx, view, game, art, intensity) {
   ctx.save();
   ctx.scale(view.zoom, view.zoom);
   ctx.translate(-view.x, -view.y);
