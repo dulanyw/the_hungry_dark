@@ -137,6 +137,14 @@ test('cancel, lost capture, rotation and pause clear the associated controls', (
   }
 });
 
+test('the browser context menu is suppressed during a dive and restored on pause', () => {
+  const { view, input } = device(1440, 900);
+  const contextMenu = () => new Event('contextmenu', { cancelable: true });
+  assert.equal(view.dispatchEvent(contextMenu()), false);
+  input.enable(false);
+  assert.equal(view.dispatchEvent(contextMenu()), true);
+});
+
 test('phone layouts include landscape while ordinary laptop and desktop windows use pointing', () => {
   for (const [w, h] of [[390, 844], [768, 1024], [844, 390], [932, 430], [1024, 540]]) {
     assert.equal(usesTouchControls(w, h), true);

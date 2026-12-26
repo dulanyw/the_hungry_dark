@@ -45,8 +45,11 @@ export function bindInput(canvas, pause, controls) {
   }
   for (const target of [canvas, ...controls]) {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) target.addEventListener(type, finish);
-    target.addEventListener('contextmenu', event => event.preventDefault());
   }
+  // The HUD can receive right-clicks too. Suppress the native menu only during a dive.
+  view.addEventListener('contextmenu', event => {
+    if (enabled) event.preventDefault();
+  }, { capture: true });
 
   /** Fire on contact, without waiting for the browser's click delay. */
   function press(action, id) {
