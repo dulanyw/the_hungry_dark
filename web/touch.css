@@ -1,0 +1,129 @@
+.touch-only, .touch .desktop-only, :root:not(.preview) .preview-only { display: none }
+.touch .touch-only { display: block }
+
+/* Keep browser gestures available in menus. During play each contact belongs to the water or one button. */
+body > canvas, #actions button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.touch {
+  --top: max(10px, env(safe-area-inset-top));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --left: max(16px, env(safe-area-inset-left));
+  --right: max(16px, env(safe-area-inset-right));
+  --action-size: clamp(62px, 17vmin, 84px);
+  --control-size: 44px;
+}
+.touch body { overscroll-behavior: none }
+.touch button { touch-action: manipulation; -webkit-tap-highlight-color: transparent }
+.touch header {
+  padding: var(--top) var(--right) 12px var(--left);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.touch #sound { right: var(--right); bottom: var(--bottom) }
+.touch #hud:not([hidden]) ~ #sound { top: var(--top); left: var(--left); bottom: auto; right: auto }
+.touch #hud:not([hidden]) ~ #sound, .touch #pause { color: #b4dde2; border-color: #9bdbe342 }
+.touch #reserve {
+  bottom: calc(var(--bottom) + 11px);
+  width: min(43vw, 38rem, calc(100vw - 4.9 * var(--action-size) - 2 * var(--right)));
+  height: clamp(44px, 8vh, 56px);
+}
+.touch .stats { gap: clamp(16px, 4vw, 42px) }
+.touch #instructions { max-height: 90dvh }
+.touch dialog { max-height: 90vh; overscroll-behavior: contain }
+.touch #instructions p { margin: 1em auto }
+.touch #instructions dd { text-align: right }
+.touch #instructions dl div { gap: 12px }
+
+/* A loose arc around the resting thumb, with a larger bite target on the outside. */
+#actions {
+  position: fixed;
+  right: calc(var(--right) + 2vw);
+  bottom: calc(var(--bottom) + 4vh);
+  width: calc(2.32 * var(--action-size));
+  height: calc(2.3 * var(--action-size));
+  pointer-events: none;
+}
+#actions button {
+  --edge: #83d3dc8c;
+  position: absolute;
+  flex-direction: column;
+  width: var(--action-size);
+  height: var(--action-size);
+  gap: 1px;
+  padding: 0 0 4px;
+  pointer-events: auto;
+  border: 1px solid var(--edge);
+  border-radius: 48% 52% 47% 53% / 55% 48% 52% 45%;
+  color: #c2efed;
+  background: radial-gradient(ellipse at 52% 42%, #103843ba, #04131dda 64%, #194554d1);
+  box-shadow: inset 0 -3px 9px #55d9d91c, 0 0 15px #2fadb21c;
+  font: 600 clamp(10px, 2.5vmin, 12px)/1.2 "Segoe UI", sans-serif;
+  letter-spacing: .12em;
+  transition: background-color .18s, box-shadow .18s, transform .11s;
+}
+#actions svg {
+  width: 51%;
+  height: 51%;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px #78dbd97a);
+}
+#actions [data-action=light] { top: 0; right: 13% }
+#actions [data-action=burst] { bottom: 10%; left: 0; border-radius: 54% 46% 52% 48% }
+#actions [data-action=bite] {
+  width: calc(1.15 * var(--action-size));
+  height: calc(1.15 * var(--action-size));
+  right: 0;
+  bottom: 0;
+  --edge: #aceceab0;
+  color: #dcfffa;
+}
+#actions [aria-pressed=true], #actions .pressed {
+  background-color: #1fcbb9;
+  border-color: #c2fff9;
+  color: #fff;
+  box-shadow: 0 0 18px #5cefe95e, inset 0 0 20px #63fff871;
+}
+#actions .pressed { transform: scale(.94) }
+#swim-hint {
+  position: fixed;
+  bottom: calc(var(--bottom) + 9vh);
+  left: calc(var(--left) + 6vw);
+  text-align: center;
+  color: #adedefc9;
+  transition: opacity .5s;
+}
+#swim-hint svg { display: block; margin: 0 auto .6em; width: 84px; height: 42px; stroke-width: 1 }
+.steered #swim-hint { opacity: 0 }
+
+@media (orientation: portrait), (max-width: 620px) {
+  .touch #reserve { width: min(84vw, 34rem) }
+  #actions { bottom: calc(var(--bottom) + clamp(46px, 7vh, 85px)) }
+  #swim-hint { left: calc(var(--left) + 4vw); bottom: calc(var(--bottom) + 11vh) }
+  .touch main[data-mode=title] .panel { padding-bottom: max(6vh, var(--bottom)) }
+}
+@media (max-width: 365px) {
+  .touch .stats { gap: 10px; letter-spacing: .035em }
+  #swim-hint { left: var(--left); letter-spacing: .05em }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .touch .panel { margin-left: env(safe-area-inset-left) }
+  .touch dialog { padding: 1rem 1.5rem }
+  .touch dialog h2 { font-size: 1.5rem }
+  .touch #instructions p, .touch #levels p { margin: .7rem 0; font-size: .9rem; line-height: 1.35 }
+  .touch #instructions dl { margin-bottom: .65rem; font-size: .9rem }
+  .touch #instructions dl div { padding: .38rem 0 }
+  .touch #levels fieldset { margin-top: .65rem }
+  .touch #levels legend { display: none }
+  .touch #levels label { padding: .4rem .8rem; margin: .24rem 0 }
+  .touch [data-mode=ended] .illustrated #game-over { width: min(70vw, 92vh) }
+  .touch #message { margin: .4rem 0 .65rem; font-size: .88rem }
+}
+@media (prefers-reduced-motion: reduce) {
+  #actions .pressed { transform: none }
+}

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import './touch.test.mjs';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, FEED, PREY, RULES, STARVATION, SWIM, distance } from '../web/config.mjs';

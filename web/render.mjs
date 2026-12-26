@@ -6,6 +6,7 @@ import { loadSeaLife, paintAngler, paintCreature } from './fish.mjs';
 import { createOcean, glow, paintLimits } from './ocean.mjs';
 import { paintNearJaws } from './gulper.mjs';
 import { vision } from './heartbeat.mjs';
+import { createSurface } from './surface.mjs';
 
 const TAU = Math.PI * 2;
 
@@ -425,6 +426,7 @@ export function createRenderer(canvas) {
   const ctx = canvas.getContext('2d', { alpha: false });
   const view = { width: 1, height: 1, x: 0, y: 0, zoom: 1 };
   const ocean = createOcean();
+  const surface = createSurface();
   const art = loadSeaLife();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   let scale = 1;
@@ -432,10 +434,13 @@ export function createRenderer(canvas) {
 
   /** Recalculate the visible world and match the backing buffer to the screen. */
   function resize() {
-    scale = Math.min(window.devicePixelRatio || 1, 2);
+    const touch = document.documentElement.classList.contains('touch');
+    scale = Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2);
     view.width = canvas.clientWidth;
     view.height = canvas.clientHeight;
-    view.zoom = clamp(Math.min(view.width / 805, view.height / 505), 1, 2.4);
+    // Keep room for an approaching mouth on the short axis of a phone.
+    view.zoom = touch ? clamp(Math.min(view.width, view.height) / 530, .62, 2.4)
+      : clamp(Math.min(view.width / 805, view.height / 505), 1, 2.4);
     canvas.width = Math.round(view.width * scale);
     canvas.height = Math.round(view.height * scale);
     if (player) follow(view, player);
@@ -445,13 +450,14 @@ export function createRenderer(canvas) {
 
   return {
     camera: view,
+    resize,
     /** Center on the current run before the first pointer event. */
     reset(game) {
       player = game.player;
       follow(view, player);
     },
     /** Render one frame. Menu drift is independent from simulation time. */
-    paint(game, time, isTitle) {
+    paint(game, time, isTitle, drag) {
       follow(view, game.player);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       const fade = game.ending ? fadeAmount(game.ending) : 0;
@@ -475,6 +481,7 @@ export function createRenderer(canvas) {
       if (!game.ending) {
         paintWorld(ctx, view, game, art, intensity);
         paintVision(ctx, view, game, reduced.matches);
+        surface(ctx, drag, time, reduced.matches);
         return;
       }
       if (sinking) paintStarvation(ctx, view, game, sinking, art, reduced.matches);

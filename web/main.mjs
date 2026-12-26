@@ -1,5 +1,5 @@
 import { createGame, step } from './game.mjs';
-import { bindInput } from './input.mjs';
+import { bindInput, setupTouchMode } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
@@ -11,6 +11,7 @@ import { createReserve } from './reserve.mjs';
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('body > canvas');
 const renderer = createRenderer(canvas);
+const preview = setupTouchMode(renderer.resize);
 const menu = get('menu');
 const hud = get('hud');
 const play = get('play');
@@ -32,7 +33,9 @@ let best = readBest();
 let lastFrame;
 let drift = 0;
 
-const input = bindInput(canvas, pauseGame);
+const controls = document.querySelectorAll('#actions button');
+const input = bindInput(canvas, pauseGame, controls, preview);
+const lightButton = document.querySelector('[data-action="light"]');
 renderer.reset(game);
 reflectBest();
 reflectSound();
@@ -116,6 +119,8 @@ function clock(seconds) {
 /** Refresh the survival meter and the three running totals. */
 function updateHud() {
   drawReserve(game);
+  const lit = String(game.player.light);
+  if (lightButton.getAttribute('aria-pressed') !== lit) lightButton.setAttribute('aria-pressed', lit);
   get('time').textContent = clock(game.time);
   get('mass').textContent = game.biomass;
   get('score').textContent = game.score;
@@ -186,7 +191,7 @@ function frame(timestamp) {
   lastFrame = timestamp;
   if (mode !== 'paused') drift += dt;
   if (mode === 'playing') {
-    step(game, input.read(renderer.camera), dt, updateSenses, renderer.camera);
+    step(game, input.read(renderer.camera, game), dt, updateSenses, renderer.camera);
     if (!game.ending) advanceHeartbeat(game, elapsed);
     if (soundEnabled) audio.update(game);
     updateHud();
@@ -196,7 +201,7 @@ function frame(timestamp) {
     if (soundEnabled) audio.update(game);
     if (done) endGame();
   }
-  renderer.paint(game, drift, mode === 'title');
+  renderer.paint(game, drift, mode === 'title', input.drag);
   requestAnimationFrame(frame);
 }
 
@@ -207,9 +212,16 @@ get('settings').addEventListener('click', openSettings);
 get('cancel').addEventListener('click', () => settings.close());
 levels.addEventListener('submit', saveDifficulty);
 pauseButton.addEventListener('click', pauseGame);
-window.addEventListener('blur', () => {
+
+/** Drop active controls and audio when a call or app switch interrupts the dive. */
+function interrupt() {
   if (game.ending) audio.silence('blur');
   else pauseGame();
+}
+window.addEventListener('blur', interrupt);
+window.addEventListener('pagehide', interrupt);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) interrupt();
 });
 window.addEventListener('keydown', event => {
   if (event.code === 'KeyM' && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey) toggleSound();

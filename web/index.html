@@ -2,13 +2,15 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#010610">
   <title>The Hungry Dark</title>
   <link rel="preload" as="image" href="art/angler.png">
   <link rel="preload" as="image" href="art/angler-rig.png">
   <link rel="preload" as="image" href="art/gulper.png">
   <link rel="preload" as="image" href="art/prey.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="touch.css">
   <script type="module" src="main.mjs"></script>
 </head>
 <body>
@@ -23,6 +25,34 @@
     <button id="pause" type="button" aria-label="Pause" title="Pause (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="3"/></svg>
     </button>
+    <div class="touch-only" id="swim-hint" aria-hidden="true">
+      <svg viewBox="0 0 86 42">
+        <ellipse cx="43" cy="21" rx="39" ry="15" opacity=".25"/>
+        <ellipse cx="43" cy="21" rx="26" ry="10" opacity=".55"/>
+        <path d="M30 21q13-9 26 0-13 9-26 0Z"/><circle cx="43" cy="21" r="2" fill="currentColor"/>
+      </svg>
+      Drag to swim
+    </div>
+    <div class="touch-only" id="actions" role="group" aria-label="Hunting controls">
+      <button type="button" data-action="light" aria-pressed="false">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M7 34C5 12 12 5 21 5s10 8 8 13M9 34C7 23 11 10 16 7"/>
+          <circle cx="28" cy="22" r="4" fill="currentColor"/>
+          <path d="M20 20l-3-1m3 7-3 2m9 2-1 4m8-5 2 3m1-10h3"/>
+        </svg>Light
+      </button>
+      <button type="button" data-action="bite">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M3 22Q10 3 35 6l-3 9-3-7-3 7-3-6-3 7-3-5-2 7-3-3-5 7"/>
+          <path d="M3 22Q14 39 36 31l-4-9-2 7-4-6-1 7-4-6-1 5-4-6-1 4-5-6"/>
+        </svg>Bite
+      </button>
+      <button type="button" data-action="burst">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path d="M3 24Q18 24 30 8Q28 17 37 20Q24 23 20 34Q21 22 3 24ZM6 17q10 0 16-7M3 29q6-3 11-1"/>
+        </svg>Burst
+      </button>
+    </div>
   </header>
   <main id="menu" data-mode="title">
     <div class="panel">
@@ -77,8 +107,15 @@
   </dialog>
   <dialog id="instructions" aria-labelledby="how">
     <h2 id="how">How to play</h2>
-    <p>Point farther away to swim faster. Stay close to hover. Lure prey into your jaws. A catch scatters the school for four seconds. When the ripple turns amber, burst across the eel’s path. It strikes faster the longer you survive.</p>
-    <dl>
+    <p class="desktop-only">Point farther away to swim faster. Stay close to hover. Lure prey into your jaws. A catch scatters the school for four seconds. When the ripple turns amber, burst across the eel’s path. It strikes faster the longer you survive.</p>
+    <p class="touch-only">Drag anywhere in open water to steer. Drag farther to swim faster. Lift to coast. Keep the lure lit through the bite. When the ripple turns amber, burst across the eel’s path.</p>
+    <p class="preview-only">While dragging with a mouse, use Space for light, Enter to bite and Shift to burst.</p>
+    <dl class="touch-only">
+      <div><dt>Light</dt><dd>Tap to toggle the lure</dd></div>
+      <div><dt>Bite</dt><dd>Tap when prey is close</dd></div>
+      <div><dt>Burst</dt><dd>Tap to kick, hold to sprint</dd></div>
+    </dl>
+    <dl class="desktop-only">
       <div><dt>Swim &amp; aim</dt><dd>Mouse</dd></div>
       <div><dt>Bite</dt><dd>Left click / Enter</dd></div>
       <div><dt>Toggle lure</dt><dd>Right click / Space</dd></div>

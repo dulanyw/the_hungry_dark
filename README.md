@@ -6,6 +6,14 @@ Survive as an anglerfish in an abyssal trench. Ghost trails and pressure arcs gi
 
 With Node.js 22 or later, run `node server.mjs` and open [The Hungry Dark](http://127.0.0.1:18427). The server uses Node's built-in modules. There is no package installation or build step.
 
+## Touch controls
+
+Drag anywhere in the water with one thumb. A slight drag turns the angler in place. Drag farther to swim faster and lift to coast. The ripples follow your thumb, so you can reverse direction without dragging back across the whole screen.
+
+With your other thumb, tap **Light** to switch the lure on or off, tap **Bite** to snap at prey, and tap **Burst** for a kick or hold it to sprint. You can keep steering through all three actions.
+
+Touch controls appear automatically on phones and on first touch on a hybrid device. Open the [touch preview on this PC](http://127.0.0.1:18427/?touch=1) to try them with a mouse. Click the buttons or hold a drag while using Space for light, Enter to bite and Shift to burst. The server only accepts connections from this PC.
+
 ## Hunt
 
 Point the mouse to steer. The angler slows into tight turns and bites along its current heading, so give it a moment to line up. Move the pointer farther away to swim faster, or bring it within bite range to aim while hovering. Hold Shift to burst forward. Right-click or press Space to toggle the lure. Left-click or press Enter to bite. Press Escape to pause.
@@ -36,7 +44,7 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. A quick flash reveals its jaws only if it's already nearby. Leave the lure on and the eel swims closer. Light and fast swimming both bring the attack sooner.
 
-As the jaws open, point across the eel's path. **Burst when the ripple turns amber.** The eel's eye flashes and a pressure thump marks the moment it stops tracking. Press Shift and hold through the pass. An early sprint is predictable, and the first strong tail stroke takes 0.8 seconds to recharge.
+As the jaws open, steer across the eel's path. **Burst when the ripple turns amber.** The eel's eye flashes and a pressure thump marks the moment it stops tracking. Hold Burst or Shift through the pass. An early sprint is predictable, and the first strong tail stroke takes 0.8 seconds to recharge.
 
 The first 20 seconds give you the most time to dodge. The warning gradually shortens and lunges get faster until three minutes into the dive. Pausing freezes that progression, and a new dive resets it.
 
