@@ -12,7 +12,7 @@ Drag anywhere in the water with one thumb. A slight drag turns the angler in pla
 
 With your other thumb, tap **Light** to switch the lure on or off, tap **Bite** to snap at prey, and tap **Burst** for a kick or hold it to sprint. You can keep steering through all three actions.
 
-Touch controls appear automatically on phones and on first touch on a hybrid device. Open the [touch preview on this PC](http://127.0.0.1:18427/?touch=1) to try them with a mouse. Click the buttons or hold a drag while using Space for light, Enter to bite and Shift to burst. The server only accepts connections from this PC.
+The controls follow the game window. Touch controls appear at widths up to 768 CSS pixels, or up to 1024 pixels wide when the height is 540 pixels or less. To preview them on this PC, narrow the [game window](http://127.0.0.1:18427/). Click the buttons or hold a drag while using Space for light, Enter to bite and Shift to burst. Widen the window to restore mouse aiming. The server only accepts connections from this PC.
 
 ## Hunt
 

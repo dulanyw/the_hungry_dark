@@ -202,7 +202,9 @@ Avoid excessive visual clutter, cartoonish effects, and conventional horror imag
 | Shift | Burst swimming |
 | Escape | Pause |
 
-On touchscreens, a drag anywhere in open water sets the heading and speed. A small drag turns in place. Lift to coast. Ripples mark the contact and fade on release. The right thumb can tap Light to toggle the lure, tap Bite to feed, or tap Burst for a kick and hold for a sprint while the other thumb continues to steer. Keep the hunger bar clear of both thumbs in portrait and landscape.
+The game window size selects the controls, camera and instructions together. Large windows use mouse aiming even on a touchscreen. Compact windows and landscape phones use the following touch controls.
+
+A drag anywhere in open water sets the heading and speed. A small drag turns in place. Lift to coast. Ripples mark the contact and fade on release. The right thumb can tap Light to toggle the lure, tap Bite to feed, or tap Burst for a kick and hold for a sprint while the other thumb continues to steer. Keep the hunger bar clear of both thumbs in portrait and landscape.
 
 ## 11. User Interface
 

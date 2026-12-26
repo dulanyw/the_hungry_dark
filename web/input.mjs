@@ -1,30 +1,18 @@
 import { createTouch } from './touch.mjs';
 
-/** Show touch controls on phones, on first touch with hybrid devices, or in a mouse preview. */
-export function setupTouchMode(onChange) {
-  const preview = new URLSearchParams(location.search).has('touch');
-  const root = document.documentElement;
-  root.classList.toggle('preview', preview);
-  /** Reframe the scene once, when the controls first become visible. */
-  function activate() {
-    if (root.classList.contains('touch')) return;
-    root.classList.add('touch');
-    onChange();
-  }
-  if (preview || matchMedia('(pointer: coarse)').matches) activate();
-  window.addEventListener('pointerdown', event => {
-    if (event.pointerType === 'touch') activate();
-  }, true);
-  return preview;
+/** Use the available space in CSS pixels, including short phones rotated to landscape. */
+export function usesTouchControls(width, height) {
+  return width <= 768 || (width <= 1024 && height <= 540);
 }
 
 /** Track device input and expose one simulation-ready action snapshot per frame. */
-export function bindInput(canvas, pause, controls, preview) {
+export function bindInput(canvas, pause, controls) {
   const doc = canvas.ownerDocument;
   const view = doc.defaultView;
   const touch = createTouch();
   const held = new Set();
   const keys = new Set(['Space', 'Enter', 'ShiftLeft', 'ShiftRight', 'Escape']);
+  let touchMode = false;
   let enabled = false;
   let aim = null;
   let bite = false;
@@ -37,6 +25,17 @@ export function bindInput(canvas, pause, controls, preview) {
     aim = null;
     bite = toggle = false;
     for (const button of controls) button.classList.remove('pressed');
+  }
+
+  /** Switch the HUD and input together. Return the same mode for camera sizing. */
+  function resize() {
+    const compact = usesTouchControls(view.innerWidth, view.innerHeight);
+    if (compact !== touchMode) {
+      clear();
+      touchMode = compact;
+      doc.documentElement.classList.toggle('touch', compact);
+    }
+    return touchMode;
   }
 
   /** Release a pointer even when it slides off its original target or the OS takes it. */
@@ -57,7 +56,7 @@ export function bindInput(canvas, pause, controls, preview) {
   }
   for (const button of controls) {
     button.addEventListener('pointerdown', event => {
-      if (!enabled || event.button !== 0) return;
+      if (!enabled || !touchMode || event.button !== 0) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
       button.classList.add('pressed');
@@ -65,12 +64,14 @@ export function bindInput(canvas, pause, controls, preview) {
     });
     // Keyboard and assistive activations have no pointerdown.
     button.addEventListener('click', event => {
-      if (!enabled || event.detail !== 0) return;
+      if (!enabled || !touchMode || event.detail !== 0) return;
       press(button.dataset.action, -1);
       touch.end(-1);
     });
   }
-  view.matchMedia('(orientation: portrait)').addEventListener('change', clear);
+  view.matchMedia('(orientation: portrait)').addEventListener('change', () => {
+    if (touchMode) clear();
+  });
 
   view.addEventListener('keydown', event => {
     if (!enabled || !keys.has(event.code)) return;
@@ -80,24 +81,24 @@ export function bindInput(canvas, pause, controls, preview) {
     if (event.repeat) return;
     if (event.code === 'Space') press('light');
     if (event.code === 'Enter') press('bite');
-    if (preview && event.code.startsWith('Shift')) touch.burst(-2);
+    if (touchMode && event.code.startsWith('Shift')) touch.burst(-2);
     if (event.code === 'Escape') pause();
   });
   view.addEventListener('keyup', event => {
     if (!held.delete(event.code)) return;
-    if (preview && !held.has('ShiftLeft') && !held.has('ShiftRight')) touch.end(-2);
+    if (touchMode && !held.has('ShiftLeft') && !held.has('ShiftRight')) touch.end(-2);
   });
   canvas.addEventListener('pointermove', event => {
     if (!enabled) return;
-    if (preview || event.pointerType === 'touch') {
+    if (touchMode) {
       touch.move(event.pointerId, event.clientX, event.clientY);
-    } else if (!touch.drag) aim = { x: event.clientX, y: event.clientY };
+    } else aim = { x: event.clientX, y: event.clientY };
   });
   canvas.addEventListener('pointerleave', () => { aim = null; });
   canvas.addEventListener('pointercancel', () => { aim = null; });
   canvas.addEventListener('pointerdown', event => {
     if (!enabled) return;
-    if (preview || event.pointerType === 'touch') {
+    if (touchMode) {
       event.preventDefault();
       if (event.button === 0 && touch.start(event.pointerId, event.clientX, event.clientY, Math.min(view.innerWidth, view.innerHeight))) {
         aim = null;
@@ -112,6 +113,7 @@ export function bindInput(canvas, pause, controls, preview) {
   });
 
   return {
+    resize,
     get drag() { return touch.drag; },
     enable(value) {
       enabled = value;

@@ -433,8 +433,7 @@ export function createRenderer(canvas) {
   let player;
 
   /** Recalculate the visible world and match the backing buffer to the screen. */
-  function resize() {
-    const touch = document.documentElement.classList.contains('touch');
+  function resize(touch) {
     scale = Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2);
     view.width = canvas.clientWidth;
     view.height = canvas.clientHeight;
@@ -445,8 +444,6 @@ export function createRenderer(canvas) {
     canvas.height = Math.round(view.height * scale);
     if (player) follow(view, player);
   }
-  window.addEventListener('resize', resize);
-  resize();
 
   return {
     camera: view,

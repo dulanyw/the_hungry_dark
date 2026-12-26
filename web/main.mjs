@@ -1,5 +1,5 @@
 import { createGame, step } from './game.mjs';
-import { bindInput, setupTouchMode } from './input.mjs';
+import { bindInput } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
@@ -11,7 +11,6 @@ import { createReserve } from './reserve.mjs';
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('body > canvas');
 const renderer = createRenderer(canvas);
-const preview = setupTouchMode(renderer.resize);
 const menu = get('menu');
 const hud = get('hud');
 const play = get('play');
@@ -34,8 +33,16 @@ let lastFrame;
 let drift = 0;
 
 const controls = document.querySelectorAll('#actions button');
-const input = bindInput(canvas, pauseGame, controls, preview);
+const input = bindInput(canvas, pauseGame, controls);
 const lightButton = document.querySelector('[data-action="light"]');
+
+/** Select controls before measuring the scene, both at startup and during a dive. */
+function resizeGame() {
+  const touchMode = input.resize();
+  renderer.resize(touchMode);
+}
+window.addEventListener('resize', resizeGame);
+resizeGame();
 renderer.reset(game);
 reflectBest();
 reflectSound();

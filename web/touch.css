@@ -1,5 +1,8 @@
-.touch-only, .touch .desktop-only, :root:not(.preview) .preview-only { display: none }
+.touch-only, .touch .desktop-only, .preview-only { display: none }
 .touch .touch-only { display: block }
+@media (any-pointer: fine) {
+  .touch .preview-only { display: block }
+}
 
 /* Keep browser gestures available in menus. During play each contact belongs to the water or one button. */
 body > canvas, #actions button {

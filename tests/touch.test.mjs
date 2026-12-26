@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { RULES, SWIM, distance } from '../web/config.mjs';
 import { spawn } from '../web/creatures.mjs';
 import { createGame, step } from '../web/game.mjs';
-import { bindInput } from '../web/input.mjs';
+import { bindInput, usesTouchControls } from '../web/input.mjs';
 import { updateSenses } from '../web/senses.mjs';
 import { createTouch } from '../web/touch.mjs';
 
@@ -32,21 +32,26 @@ function target(action) {
   const classes = new Set();
   return Object.assign(new EventTarget(), {
     dataset: { action },
-    classList: { add: name => classes.add(name), remove: name => classes.delete(name) },
+    classList: {
+      add: name => classes.add(name), remove: name => classes.delete(name),
+      contains: name => classes.has(name),
+      toggle: (name, value) => value ? classes.add(name) : classes.delete(name)
+    },
     setPointerCapture(id) { this.captured = id; }
   });
 }
 
 /** Run one device's events through the input adapter and simulation in isolation. */
-function device(preview = false) {
+function device(width = 390, height = 844) {
   const orientation = new EventTarget();
   const view = Object.assign(new EventTarget(), {
-    matchMedia: () => orientation, innerWidth: 390, innerHeight: 844, HTMLButtonElement: class {}
+    matchMedia: () => orientation, innerWidth: width, innerHeight: height, HTMLButtonElement: class {}
   });
   const water = target();
   water.ownerDocument = { defaultView: view, documentElement: target() };
   const [light, bite, burst] = ['light', 'bite', 'burst'].map(target);
-  const input = bindInput(water, () => input.enable(false), [light, bite, burst], preview);
+  const input = bindInput(water, () => input.enable(false), [light, bite, burst]);
+  input.resize();
   input.enable(true);
   const game = createGame();
   game.creatures = [];
@@ -132,10 +137,19 @@ test('cancel, lost capture, rotation and pause clear the associated controls', (
   }
 });
 
-test('the preview pairs mouse dragging with shortcuts and preserves normal desktop pointing outside it', () => {
+test('phone layouts include landscape while ordinary laptop and desktop windows use pointing', () => {
+  for (const [w, h] of [[390, 844], [768, 1024], [844, 390], [932, 430], [1024, 540]]) {
+    assert.equal(usesTouchControls(w, h), true);
+  }
+  for (const [w, h] of [[769, 900], [1024, 541], [1025, 500], [1280, 720], [1920, 1080]]) {
+    assert.equal(usesTouchControls(w, h), false);
+  }
+});
+
+test('mouse dragging works in compact windows and mouse pointing works on desktop', () => {
   const mouse = { pointerType: 'mouse' };
   for (const preview of [true, false]) {
-    const { view, water, read, game } = device(preview);
+    const { view, water, read, game } = preview ? device() : device(1280, 720);
     send(water, 'pointerdown', 1, mouse);
     assert.equal(read().bite, !preview);
     send(water, 'pointermove', 1, { ...mouse, clientX: 120 });
@@ -147,4 +161,37 @@ test('the preview pairs mouse dragging with shortcuts and preserves normal deskt
     game.time = 1;
     assert.deepEqual(read().aim, preview ? null : aim);
   }
+});
+
+test('resizing a dive clears held actions and restores desktop hover, left bite and right light', () => {
+  const { input, view, water, burst, read } = device(1440, 900);
+  const mouse = { pointerType: 'mouse' };
+  const root = water.ownerDocument.documentElement;
+  const idle = { aim: null, bite: false, toggle: false, burst: false };
+  send(water, 'pointerdown', 1);
+  assert.equal(root.classList.contains('touch'), false);
+  assert.equal(input.drag, null);
+  send(view, 'keydown', 0, { code: 'ShiftLeft' });
+  view.innerWidth = 430;
+  assert.equal(input.resize(), true);
+  assert.equal(root.classList.contains('touch'), true);
+  assert.deepEqual(read(), idle);
+  send(water, 'pointerdown', 2, mouse);
+  send(water, 'pointermove', 2, { ...mouse, clientX: 145 });
+  send(burst, 'pointerdown', 3);
+  view.innerWidth = 420;
+  input.resize();
+  assert.ok(input.drag && read().burst);
+  view.innerWidth = 1440;
+  assert.equal(input.resize(), false);
+  assert.equal(root.classList.contains('touch'), false);
+  assert.equal(input.drag, null);
+  assert.deepEqual(read(), idle);
+  send(water, 'pointermove', 4, mouse);
+  const aim = { x: 45, y: 70 };
+  assert.deepEqual(read(), { ...idle, aim });
+  send(water, 'pointerdown', 4, mouse);
+  assert.deepEqual(read(), { ...idle, aim, bite: true });
+  send(water, 'pointerdown', 4, { ...mouse, button: 2 });
+  assert.deepEqual(read(), { ...idle, aim, toggle: true });
 });
