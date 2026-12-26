@@ -34,7 +34,9 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. A quick flash reveals its jaws only if it's already nearby. Leave the lure on and the eel swims closer. Light and fast swimming both bring the attack sooner.
 
-On the first amber ripple, point well across the eel's path. Watch for its eye to flare with the second pulse, then press Shift about a fifth of a second later. Hold through the lunge. The eel predicts steady movement, so an early sprint can lead you straight into its mouth. The first strong tail stroke takes 0.8 seconds to recharge.
+As the jaws open, point across the eel's path. **Burst when the ripple turns amber.** The eel's eye flashes and a pressure thump marks the moment it stops tracking. Press Shift and hold through the pass. An early sprint is predictable, and the first strong tail stroke takes 0.8 seconds to recharge.
+
+The first 20 seconds give you the most time to dodge. The warning gradually shortens and lunges get faster until three minutes into the dive. Pausing freezes that progression, and a new dive resets it.
 
 The lure clicks when you switch it on or off. Listen for a double heartbeat that quickens when you hear the eel and races as the eel closes in. Below 55% energy, the edges of your vision close in and pulse a deeper red with each beat. Feeding restores your view. Below 10% energy, the water sounds recede and your pulse races even when the eel is far away.
 

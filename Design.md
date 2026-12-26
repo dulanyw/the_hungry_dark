@@ -145,9 +145,11 @@ A successful catch sends the surviving members of the same school darting away i
 
 The eel starts beyond the lure's reach and occasionally makes a closer pass. A brief flash can catch its eye and teeth within 270 world units. Sustained light draws it closer over several seconds. Darkness lets that attraction subside, though the eel keeps hunting.
 
-The jaws open over a 1.25-second amber warning. The eel shadows the angler and predicts its position at impact from its current velocity. A brighter second ripple, pressure thump and eye flash arrive 0.4 seconds before launch. The eel locks its heading with 0.22 seconds left, then lunges at 900 world units per second.
+As its jaws open, the eel shadows the angler for 0.64 seconds. A pale blue pressure wave accompanies this phase. The eel predicts the angler's position at impact from its current velocity. Its heading locks as the wave turns amber, the eye flashes and a pressure thump sounds.
 
-A fresh burst delivers a quarter-second kick before settling into a steady sprint. The kick recharges in 0.8 seconds and requires a new Shift press. A lateral burst just after the second pulse can spoil the eel's aim. Contact with the jaws decides the outcome throughout the strike.
+The eel starts with a 0.62-second amber warning and lunges at 680 world units per second. From 20 to 180 seconds of active play, the warning shortens linearly to 0.38 seconds and the speed rises to 900. Both values stay fixed during each attack and stop changing after three minutes. A new dive resets the progression.
+
+A fresh burst delivers a quarter-second kick before settling into a steady sprint. The kick recharges in 0.8 seconds and requires a new Shift press. A lateral burst as soon as amber appears can spoil the eel's aim throughout the dive. Contact with the jaws decides the outcome throughout the strike.
 
 Travelling waves run down the eel's 150 articulated segments. After a miss, the full tail clears the screen before the eel dives and returns to its wider patrol.
 

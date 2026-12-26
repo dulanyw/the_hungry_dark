@@ -21,16 +21,16 @@ export function predatorSignal(player, eel, time, previous) {
   }
 
   const charging = eel.state === 'hunt';
-  const urgency = charging ? 1 : clamp(1 - (eel.stateUntil - time) / EEL.windup, 0, 1);
   if (charging) {
     const at = previous?.charging && time < previous.at + previous.period ? previous.at : time;
-    return { ...position, hunting: true, charging, urgency, strength: Math.sqrt(near), at, period: .43 };
+    return { ...position, hunting: true, charging, urgency: 1, strength: Math.sqrt(near), at, period: .43 };
   }
-  // Tie the second audible pulse and amber crest to the attack clock, even after a slow frame.
-  const second = eel.stateUntil - time <= EEL.secondPulseLead;
-  const at = eel.stateUntil - (second ? EEL.secondPulseLead : EEL.windup);
-  const period = second ? EEL.secondPulseLead : EEL.windup - EEL.secondPulseLead;
-  return { ...position, hunting: true, charging, urgency, at, period, second,
+  // A cool pressure front while tracking, then one amber flash and thump at commitment.
+  const { windup, warning } = eel.attack;
+  const urgency = clamp(1 - (eel.stateUntil - time) / windup, 0, 1);
+  const at = eel.stateUntil - (eel.locked ? warning : windup);
+  const period = eel.locked ? warning : EEL.trackingTime;
+  return { ...position, hunting: true, charging, urgency, at, period, amber: eel.locked,
     strength: (.69 + urgency * .31) * Math.sqrt(near) };
 }
 
@@ -43,7 +43,7 @@ function eelVisibility(game, eel, gap) {
   const light = game.lightMix * Math.sqrt(reflection) * rise;
   let outline = eel.memory * .14 * proximity;
   if (eel.state === 'windup') {
-    const progress = clamp(1 - (eel.stateUntil - game.time) / EEL.windup, 0, 1);
+    const progress = clamp(1 - (eel.stateUntil - game.time) / eel.attack.windup, 0, 1);
     outline = Math.max(outline, .12 + progress * .39);
   } else if (eel.state === 'hunt') {
     outline = clamp(.88 - gap / 485, .28, .85);

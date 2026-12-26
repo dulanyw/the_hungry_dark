@@ -43,7 +43,7 @@ function smooth(t) {
 export function gape(eel, time) {
   const rest = .12 + .05 * Math.sin(eel.stroke * .81);
   if (eel.state === 'windup') {
-    const progress = 1 - (eel.stateUntil - time) / EEL.windup;
+    const progress = 1 - (eel.stateUntil - time) / eel.attack.windup;
     return rest + (1 - rest) * smooth(progress / .95);
   }
   if (eel.state === 'hunt') return 1;
@@ -202,14 +202,12 @@ function paintEye(ctx, eel, time, opacity) {
   glow(ctx, eyeX, eyeY, 36, '#f74c1c', pulse * .58);
   glow(ctx, eyeX, eyeY, 11, '#ff792c', pulse);
   glow(ctx, eyeX, eyeY, 3, '#fff0c2', 1);
-  // Flash at the leading edge of the second pressure wave, before the eel commits.
-  if (eel.state === 'windup') {
-    const age = time - (eel.stateUntil - EEL.secondPulseLead);
-    if (age >= 0) {
-      const flash = Math.exp(-age * 9);
-      glow(ctx, eyeX, eyeY, 53, '#ff6825', flash);
-      glow(ctx, eyeX, eyeY, 16, '#ffebbf', flash);
-    }
+  // The pulse and eye flare share the instant the eel stops adjusting its aim.
+  if (eel.state === 'windup' && eel.locked) {
+    const age = time - (eel.stateUntil - eel.attack.warning);
+    const flash = Math.exp(-age * 9);
+    glow(ctx, eyeX, eyeY, 53, '#ff6825', flash);
+    glow(ctx, eyeX, eyeY, 16, '#ffebbf', flash);
   }
 }
 

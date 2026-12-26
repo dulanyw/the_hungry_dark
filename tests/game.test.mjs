@@ -888,7 +888,7 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
       tick(game, dodge && eel.locked ? evade : {});
     }
     assert.equal(eel.state, 'hunt');
-    assert.ok(Math.abs(Math.hypot(eel.vx, eel.vy) - 900) < .001);
+    assert.ok(Math.abs(Math.hypot(eel.vx, eel.vy) - EEL.initialSpeed) < .001);
     const heading = eel.angle;
     for (let i = 0; i < 110 && eel.state === 'hunt'; i++) {
       tick(game, dodge ? { aim: { x: p.x, y: p.y + 220 }, burst: true } : {});
@@ -901,33 +901,64 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
   }
 });
 
-test('the eel leads a moving angler and only a well-timed lateral burst clears its path', () => {
-  for (const fps of [25, 60, 144]) {
-    for (const reaction of [null, -.6, .22, .46]) {
-      const game = createGame();
-      const p = game.player;
-      p.angle = Math.PI / 2;
-      p.vy = SWIM.cruise;
-      const eel = spawn('eel', p.x - EEL.litRadius, p.y);
-      eel.exposure = eel.threshold;
-      game.creatures = [eel];
-      let flash;
-      let heading;
-      for (let i = 0; i < fps * 3 && !game.ending && eel.state !== 'recover'; i++) {
-        const burst = reaction !== null && game.time >= EEL.windup - EEL.secondPulseLead + reaction;
-        tick(game, { aim: { x: p.x, y: p.y + 240 }, burst }, 1 / fps);
-        if (game.threat?.second) {
-          flash ??= game.threat.at;
-          assert.equal(game.threat.at, flash);
-        }
-        if (eel.locked) {
-          heading ??= eel.angle;
-          assert.equal(eel.angle, heading);
-        }
+/** React only to the first visible amber frame while already swimming across the eel's path. */
+function timedDodge(seconds, fps, reaction) {
+  const game = createGame();
+  game.time = seconds;
+  const p = game.player;
+  p.angle = Math.PI / 2;
+  p.vy = SWIM.cruise;
+  const eel = spawn('eel', p.x - EEL.litRadius, p.y);
+  eel.exposure = eel.threshold;
+  game.creatures = [eel];
+  let flash;
+  let heading;
+  let speed;
+  for (let i = 0; i < fps * 3 && !game.ending && eel.state !== 'recover'; i++) {
+    const burst = flash !== undefined && game.time - flash >= reaction;
+    tick(game, { aim: { x: p.x, y: p.y + 240 }, burst }, 1 / fps);
+    if (eel.state === 'windup') {
+      assert.equal(game.threat.amber, eel.locked);
+      if (game.threat.amber) {
+        flash ??= game.time;
+        assert.equal(game.threat.period, eel.attack.warning);
+        assert.ok(Math.abs(game.threat.at + game.threat.period - eel.stateUntil) < 1e-6);
       }
-      assert.ok(Math.abs(flash - (1 / fps + EEL.windup - EEL.secondPulseLead)) < 1e-6);
-      assert.ok(heading > .12);
-      assert.equal(eel.state, reaction === .22 ? 'recover' : 'caught', fps + ' fps, delay ' + reaction);
+    }
+    if (eel.locked) {
+      heading ??= eel.angle;
+      assert.equal(eel.angle, heading);
+    }
+    if (eel.state === 'hunt') speed ??= Math.hypot(eel.vx, eel.vy);
+  }
+  assert.ok(Math.abs(flash - (seconds + 1 / fps + EEL.trackingTime)) <= 1 / fps + 1e-6);
+  assert.ok(heading > .12);
+  assert.ok(Math.abs(speed - eel.attack.speed) < .001);
+  return { state: eel.state, ...eel.attack };
+}
+
+test('survival time narrows the amber warning and speeds up strikes, with a cap and a fresh start', () => {
+  const early = timedDodge(10, 60, .5);
+  const middle = timedDodge(100 - 1 / 60, 60, .5); // First tick starts the attack at exactly 100 s.
+  const late = timedDodge(180, 60, .5);
+  assert.equal(early.speed, EEL.initialSpeed);
+  assert.equal(late.speed, EEL.rushSpeed);
+  assert.equal(middle.speed, (early.speed + late.speed) / 2);
+  assert.equal(middle.warning, (early.warning + late.warning) / 2);
+  assert.ok(early.warning > middle.warning && middle.warning > late.warning);
+  assert.deepEqual(timedDodge(600, 60, .5), late);
+  assert.deepEqual(timedDodge(0, 60, .5), early);
+});
+
+test('a prompt burst always works, but slower reactions become risky later in the dive', () => {
+  for (const fps of [25, 60, 144]) {
+    for (const seconds of [10, 100, 180]) {
+      for (const reaction of [0, .21, .37, .55, Infinity]) {
+        const limit = seconds === 10 ? .55 : seconds === 100 ? .37 : .21;
+        const result = timedDodge(seconds, fps, reaction);
+        assert.equal(result.state, reaction <= limit ? 'recover' : 'caught',
+          seconds + ' s, ' + fps + ' fps, reaction ' + reaction);
+      }
     }
   }
 });

@@ -63,6 +63,14 @@ function patrolDistance(eel, game, dt) {
   return radius - (220 - 197 * Math.max(pursuit, eel.interest)) * pass;
 }
 
+/** Sample the active dive clock once per attack so a warning always predicts the same launch. */
+function planStrike(time) {
+  const progress = clamp((time - EEL.rampStart) / (EEL.rampEnd - EEL.rampStart), 0, 1);
+  const warning = EEL.earlyWarning + (EEL.lateWarning - EEL.earlyWarning) * progress;
+  const speed = EEL.initialSpeed + (EEL.rushSpeed - EEL.initialSpeed) * progress;
+  return { speed, warning, windup: EEL.trackingTime + warning };
+}
+
 /** Give the eel occasional audible near passes. Light and bursts spend its patience faster. */
 function stalk(eel, game, dt) {
   const { time, player } = game;
@@ -74,7 +82,8 @@ function stalk(eel, game, dt) {
   eel.exposure += dt * exposureRate(player);
   if (eel.exposure >= eel.threshold && distance(eel, player) < EEL.stalkRadius + 55) {
     eel.state = 'windup';
-    eel.stateUntil = time + EEL.windup;
+    eel.attack = planStrike(time);
+    eel.stateUntil = time + eel.attack.windup;
     eel.approach = angleTo(player, eel);
     eel.locked = false;
   }
@@ -96,7 +105,7 @@ function track(eel, player, dt) {
 function aimStrike(eel, player, remaining) {
   let range = distance(eel, player);
   for (let i = 0; i < 3; i++) {
-    const lead = remaining + range / EEL.rushSpeed;
+    const lead = remaining + range / eel.attack.speed;
     const x = player.x + player.vx * lead - eel.x;
     const y = player.y + player.vy * lead - eel.y;
     eel.angle = Math.atan2(y, x);
@@ -105,13 +114,13 @@ function aimStrike(eel, player, remaining) {
   eel.runLength = range + 145;
 }
 
-/** Commit shortly after the second pulse. Only a change of course or speed can spoil the aim. */
+/** Stop tracking on the exact frame that the eye flashes and the pressure wave turns amber. */
 function windup(eel, game, dt) {
   const remaining = eel.stateUntil - game.time;
   if (!eel.locked) {
     track(eel, game.player, dt);
     aimStrike(eel, game.player, remaining);
-    if (remaining <= EEL.lockLead) {
+    if (remaining <= eel.attack.warning) {
       eel.locked = true;
       eel.vx = eel.vy = 0;
     }
@@ -120,9 +129,9 @@ function windup(eel, game, dt) {
     eel.state = 'hunt';
     eel.lastGapX = game.player.x - eel.x;
     eel.lastGapY = game.player.y - eel.y;
-    eel.vx = Math.cos(eel.angle) * EEL.rushSpeed;
-    eel.vy = Math.sin(eel.angle) * EEL.rushSpeed;
-    eel.stateUntil = game.time + eel.runLength / EEL.rushSpeed;
+    eel.vx = Math.cos(eel.angle) * eel.attack.speed;
+    eel.vy = Math.sin(eel.angle) * eel.attack.speed;
+    eel.stateUntil = game.time + eel.runLength / eel.attack.speed;
   }
 }
 

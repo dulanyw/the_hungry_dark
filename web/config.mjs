@@ -16,9 +16,9 @@ const skullLength = 2172 - neckX;
 const spineLength = 2 * 2560 + skullLength;
 export const EEL = {
   patrolRadius: 490, revealRadius: 270, attractionTime: 3.2,
-  stalkRadius: 245, litRadius: 192, cueLength: 1.35, windup: 1.25,
-  lockLead: .22, secondPulseLead: .4,
-  exposureMin: 25, exposureMax: 33, rushSpeed: 900, biteRadius: 46,
+  stalkRadius: 245, litRadius: 192, cueLength: 1.35, trackingTime: .64,
+  rampStart: 20, rampEnd: 180, earlyWarning: .62, lateWarning: .38,
+  initialSpeed: 680, rushSpeed: 900, exposureMin: 25, exposureMax: 33, biteRadius: 46,
   artScale, neckX, spineLength, width: (skullLength + spineLength) * artScale,
   recovery: 1.6, exitSpeed: 682.5, headTilt: .16
 };
