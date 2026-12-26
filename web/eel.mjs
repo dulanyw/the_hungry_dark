@@ -75,17 +75,47 @@ function stalk(eel, game, dt) {
   if (eel.exposure >= eel.threshold && distance(eel, player) < EEL.stalkRadius + 55) {
     eel.state = 'windup';
     eel.stateUntil = time + EEL.windup;
+    eel.approach = angleTo(player, eel);
+    eel.locked = false;
   }
 }
 
-/** Brake, line up, then freeze the attack bearing for the last half of the warning. */
+/** Shadow the angler through the warning, easing into striking range on the original flank. */
+function track(eel, player, dt) {
+  const x = player.x + EEL.litRadius * Math.cos(eel.approach);
+  const y = player.y + EEL.litRadius * Math.sin(eel.approach);
+  const blend = 1 - Math.exp(-9 * dt);
+  eel.vx += (player.vx + (x - eel.x) * 3 - eel.vx) * blend;
+  eel.vy += (player.vy + (y - eel.y) * 3 - eel.vy) * blend;
+  move(eel, 0, 0, 0, dt);
+}
+
+/** Lead the current velocity through both the remaining warning and the flight time.
+ * Refine the flight time as the predicted target moves. Never read future player inputs.
+ */
+function aimStrike(eel, player, remaining) {
+  let range = distance(eel, player);
+  for (let i = 0; i < 3; i++) {
+    const lead = remaining + range / EEL.rushSpeed;
+    const x = player.x + player.vx * lead - eel.x;
+    const y = player.y + player.vy * lead - eel.y;
+    eel.angle = Math.atan2(y, x);
+    range = Math.hypot(x, y);
+  }
+  eel.runLength = range + 145;
+}
+
+/** Commit shortly after the second pulse. Only a change of course or speed can spoil the aim. */
 function windup(eel, game, dt) {
   const remaining = eel.stateUntil - game.time;
-  if (remaining > EEL.windup * .5) {
-    eel.angle = angleTo(eel, game.player);
-    eel.runLength = distance(eel, game.player) + 145;
+  if (!eel.locked) {
+    track(eel, game.player, dt);
+    aimStrike(eel, game.player, remaining);
+    if (remaining <= EEL.lockLead) {
+      eel.locked = true;
+      eel.vx = eel.vy = 0;
+    }
   }
-  move(eel, 0, 0, 9, dt);
   if (remaining <= 0) {
     eel.state = 'hunt';
     eel.lastGapX = game.player.x - eel.x;

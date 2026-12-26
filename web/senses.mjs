@@ -22,10 +22,16 @@ export function predatorSignal(player, eel, time, previous) {
 
   const charging = eel.state === 'hunt';
   const urgency = charging ? 1 : clamp(1 - (eel.stateUntil - time) / EEL.windup, 0, 1);
-  const renew = !previous?.hunting || time >= previous.at + previous.period || charging !== previous.charging;
-  const period = charging ? .43 : EEL.windup / 2;
-  return { ...position, hunting: true, charging, urgency, strength: (.69 + urgency * .31) * Math.sqrt(near),
-    at: renew ? time : previous.at, period };
+  if (charging) {
+    const at = previous?.charging && time < previous.at + previous.period ? previous.at : time;
+    return { ...position, hunting: true, charging, urgency, strength: Math.sqrt(near), at, period: .43 };
+  }
+  // Tie the second audible pulse and amber crest to the attack clock, even after a slow frame.
+  const second = eel.stateUntil - time <= EEL.secondPulseLead;
+  const at = eel.stateUntil - (second ? EEL.secondPulseLead : EEL.windup);
+  const period = second ? EEL.secondPulseLead : EEL.windup - EEL.secondPulseLead;
+  return { ...position, hunting: true, charging, urgency, at, period, second,
+    strength: (.69 + urgency * .31) * Math.sqrt(near) };
 }
 
 /** The eye and enamel scatter lure light farther than prey. A rush displaces water even in darkness. */

@@ -14,7 +14,7 @@ Prey flee in the dark, even when you're still. Aim your lure, switch it on and k
 
 A catch restores energy immediately. Listen for a crunch as the jaws snap shut and watch for scales and bubbles drifting away. Larger prey make a deeper crunch. Your heartbeat settles as you recover unless the eel is still close.
 
-Watch the schools. A close pass from the gulper eel can send them scattering, leaving brief silver trails. Prey can also sense an imminent strike before the amber ripples appear. After lunging, the eel swims off screen before it circles back.
+Catch a lanternfish and the rest of its school scatters, leaving brief silver trails. Those survivors ignore the lure for four seconds, even if you switch it off and back on. Other schools remain curious. A close pass from the gulper eel can also scatter prey before the amber ripples appear.
 
 Biomass and survival time contribute to your score, and the game saves your best completed run in your browser.
 
@@ -34,7 +34,7 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. A quick flash reveals its jaws only if it's already nearby. Leave the lure on and the eel swims closer. Light and fast swimming both bring the attack sooner.
 
-When the jaws spread and ripples turn amber, aim across the eel's path and burst before it lunges. It commits to a straight line halfway through the warning.
+On the first amber ripple, point well across the eel's path. Watch for its eye to flare with the second pulse, then press Shift about a fifth of a second later. Hold through the lunge. The eel predicts steady movement, so an early sprint can lead you straight into its mouth. The first strong tail stroke takes 0.8 seconds to recharge.
 
 The lure clicks when you switch it on or off. Listen for a double heartbeat that quickens when you hear the eel and races as the eel closes in. Below 55% energy, the edges of your vision close in and pulse a deeper red with each beat. Feeding restores your view. Below 10% energy, the water sounds recede and your pulse races even when the eel is far away.
 

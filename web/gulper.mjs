@@ -8,7 +8,8 @@ const SCALE = EEL.artScale;
 const MOUTH = { x: 1900, y: 350 };
 const HINGE = { x: 1440, y: 330 };
 const NECK = { x: EEL.neckX, y: 305 };
-const SEGMENT = 40;
+const BONES = Math.round(EEL.spineLength / 40);
+const SEGMENT = EEL.spineLength / BONES;
 const EXTENSION = EEL.spineLength - NECK.x;
 const BUFFER = { x: -110 - EXTENSION, y: -400, width: 2500 + EXTENSION, height: 1500 };
 
@@ -60,11 +61,11 @@ export function gape(eel, time) {
  */
 export function spine(eel) {
   const joints = [{ ...NECK, z: 0 }];
-  for (let along = 0; along < EEL.spineLength; along += SEGMENT) {
-    const u = (along + SEGMENT / 2) / EEL.spineLength;
+  for (let i = 0; i < BONES; i++) {
+    const u = (i + .5) / BONES;
     const previous = joints.at(-1);
-    // A second wave travels down the longer body. The shoulders stay comparatively rigid.
-    const wave = eel.stroke - u * 11.4;
+    // Preserve wavelength as the spine grows, keeping the shoulders comparatively rigid.
+    const wave = eel.stroke - u * EEL.spineLength / 225;
     const amplitude = (.64 + .34 * eel.power) * u ** .86;
     const pitch = amplitude * Math.sin(wave);
     const yaw = amplitude * .69 * Math.cos(wave);
@@ -201,6 +202,15 @@ function paintEye(ctx, eel, time, opacity) {
   glow(ctx, eyeX, eyeY, 36, '#f74c1c', pulse * .58);
   glow(ctx, eyeX, eyeY, 11, '#ff792c', pulse);
   glow(ctx, eyeX, eyeY, 3, '#fff0c2', 1);
+  // Flash at the leading edge of the second pressure wave, before the eel commits.
+  if (eel.state === 'windup') {
+    const age = time - (eel.stateUntil - EEL.secondPulseLead);
+    if (age >= 0) {
+      const flash = Math.exp(-age * 9);
+      glow(ctx, eyeX, eyeY, 53, '#ff6825', flash);
+      glow(ctx, eyeX, eyeY, 16, '#ffebbf', flash);
+    }
+  }
 }
 
 /** Assemble in source coordinates, then rock the complete skull upward as it opens. */

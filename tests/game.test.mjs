@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createGame, step } from '../web/game.mjs';
 import { spawn } from '../web/creatures.mjs';
-import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, FEED, RULES, STARVATION, distance } from '../web/config.mjs';
+import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, FEED, PREY, RULES, STARVATION, SWIM, distance } from '../web/config.mjs';
 import { advanceEnding, ambushPose, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
 import { createMix } from '../web/audio.mjs';
 import { advanceHeartbeat, heartbeatTarget, vision } from '../web/heartbeat.mjs';
@@ -108,6 +108,23 @@ test('light and burst swimming spend more energy than resting', () => {
   assert.ok(burst.player.energy < dark.player.energy);
   assert.ok(burst.player.x > dark.player.x);
   assert.ok(Math.hypot(burst.lure.x - burst.player.x, burst.lure.y - burst.player.y) <= RULES.lureRadius + .001);
+});
+
+test('a fresh burst kicks once, settles into a sprint and needs time to recharge', () => {
+  const game = createGame();
+  game.creatures = [];
+  const p = game.player;
+  const swim = burst => tick(game, { aim: { x: p.x + 240, y: p.y }, burst });
+  for (let i = 0; i < 12; i++) swim(true);
+  const initial = p.kickAt;
+  assert.ok(p.vx > SWIM.sprint);
+  swim(false);
+  for (let i = 0; i < 70; i++) swim(true);
+  assert.equal(p.kickAt, initial);
+  assert.ok(Math.abs(p.vx - SWIM.sprint) < 1);
+  swim(false);
+  for (let i = 0; i < 12; i++) swim(true);
+  assert.ok(p.kickAt > initial && p.vx > SWIM.sprint);
 });
 
 test('tail strokes accelerate under thrust, hold bone length and coast to rest', () => {
@@ -326,9 +343,9 @@ test('the eel body wave advances without stretching or moving the neck anchor', 
   const eel = game.creatures.find(c => c.kind === 'eel');
   game.creatures = [eel];
   const initial = spine(eel);
-  assert.equal(initial.length, 65);
-  assert.ok(initial[0].x - initial.at(-1).x > 2.2e3);
-  assert.ok(Math.abs(EEL.width - 858) < 2);
+  assert.equal(initial.length, 151);
+  assert.ok(initial[0].x - initial.at(-1).x > 5200);
+  assert.ok(Math.abs(EEL.width - 1716) < 2);
   let travel = 0;
   for (let i = 0; i < 150; i++) {
     tick(game);
@@ -338,7 +355,7 @@ test('the eel body wave advances without stretching or moving the neck anchor', 
     for (let j = 1; j < joints.length; j++) {
       const a = joints[j - 1], b = joints[j];
       const length = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-      assert.ok(Math.abs(length - 40) < 1e-6);
+      assert.ok(Math.abs(length - EEL.spineLength / (joints.length - 1)) < 1e-6);
     }
   }
   assert.ok(travel > 70);
@@ -368,6 +385,45 @@ test('every species flees the unlit angler, takes the bait and bolts when the la
     tick(game, { bite: true });
     assert.equal(game.biomass, prey.mass, kind);
   }
+});
+
+test('a successful bite scatters only the surviving school and light cannot reset its cooldown', () => {
+  const game = createGame();
+  const p = game.player;
+  const [target, ...mates] = game.creatures.filter(c => c.school === 0);
+  const other = game.creatures.find(c => c.school === 1);
+  const shrimp = spawn('shrimp', p.x + 100, p.y);
+  game.creatures = [target, ...mates, other, shrimp];
+  Object.assign(target, { x: p.x + 45, y: p.y });
+  Object.assign(other, { x: p.x + 85, y: p.y });
+  mates.forEach((c, i) => Object.assign(c, { x: p.x + 80, y: p.y + (i - 1) * 20 }));
+  game.cells = indexCreatures(game.creatures);
+  tick(game, { bite: true }); // An unlit miss cannot start a cooldown.
+  assert.ok(mates.every(c => c.state === 'flee'));
+  tick(game, { toggle: true });
+  for (let i = 0; i < 25; i++) tick(game);
+  Object.assign(target, { x: p.x + 40, y: p.y });
+  tick(game, { bite: true });
+  const caughtAt = game.time;
+  assert.ok(!game.creatures.includes(target));
+  assert.ok(mates.every(c => c.state === 'scatter'));
+  assert.equal(other.state, 'curious');
+  assert.equal(shrimp.state, 'curious');
+  for (let i = 0; i < 25; i++) tick(game);
+  assert.ok(mates.every(c => distance(p, c) > RULES.biteRange && c.trail.some(mark => mark.scatter)));
+  assert.ok(mates.some(c => c.vy < 0) && mates.some(c => c.vy > 0));
+  while (game.time < caughtAt + PREY.panicDuration) tick(game);
+  tick(game, { toggle: true });
+  tick(game, { toggle: true });
+  // Keep one survivor inside the lure radius to isolate the cooldown from distance.
+  const survivor = mates[0];
+  while (game.time + 1 / 60 < caughtAt + PREY.schoolCooldown) {
+    Object.assign(survivor, { x: p.x + 95, y: p.y });
+    tick(game);
+    assert.equal(survivor.state, 'flee');
+  }
+  tick(game);
+  assert.equal(survivor.state, 'curious');
 });
 
 test('a near pass splits the lanternfish school in darkness before the first attack', () => {
@@ -829,10 +885,10 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
     assert.equal(eel.state, 'windup');
     const evade = { aim: { x: p.x, y: p.y + 220 }, burst: true };
     for (let i = 0; i < 100 && eel.state === 'windup'; i++) {
-      tick(game, dodge && eel.stateUntil - game.time < .4 ? evade : {});
+      tick(game, dodge && eel.locked ? evade : {});
     }
     assert.equal(eel.state, 'hunt');
-    assert.ok(Math.abs(Math.hypot(eel.vx, eel.vy) - 600) < .001);
+    assert.ok(Math.abs(Math.hypot(eel.vx, eel.vy) - 900) < .001);
     const heading = eel.angle;
     for (let i = 0; i < 110 && eel.state === 'hunt'; i++) {
       tick(game, dodge ? { aim: { x: p.x, y: p.y + 220 }, burst: true } : {});
@@ -842,6 +898,37 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
     for (let i = 0; i < 90; i++) tick(game);
     assert.ok(dodge ? p.energy > 85 : p.energy === 0);
     assert.equal(Boolean(game.death), !dodge);
+  }
+});
+
+test('the eel leads a moving angler and only a well-timed lateral burst clears its path', () => {
+  for (const fps of [25, 60, 144]) {
+    for (const reaction of [null, -.6, .22, .46]) {
+      const game = createGame();
+      const p = game.player;
+      p.angle = Math.PI / 2;
+      p.vy = SWIM.cruise;
+      const eel = spawn('eel', p.x - EEL.litRadius, p.y);
+      eel.exposure = eel.threshold;
+      game.creatures = [eel];
+      let flash;
+      let heading;
+      for (let i = 0; i < fps * 3 && !game.ending && eel.state !== 'recover'; i++) {
+        const burst = reaction !== null && game.time >= EEL.windup - EEL.secondPulseLead + reaction;
+        tick(game, { aim: { x: p.x, y: p.y + 240 }, burst }, 1 / fps);
+        if (game.threat?.second) {
+          flash ??= game.threat.at;
+          assert.equal(game.threat.at, flash);
+        }
+        if (eel.locked) {
+          heading ??= eel.angle;
+          assert.equal(eel.angle, heading);
+        }
+      }
+      assert.ok(Math.abs(flash - (1 / fps + EEL.windup - EEL.secondPulseLead)) < 1e-6);
+      assert.ok(heading > .12);
+      assert.equal(eel.state, reaction === .22 ? 'recover' : 'caught', fps + ' fps, delay ' + reaction);
+    }
   }
 });
 

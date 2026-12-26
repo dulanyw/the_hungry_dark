@@ -1,6 +1,7 @@
 export const FIELD = { width: 4200, height: 2800, cell: 180 };
 export const SWIM = {
-  full: 155, cruise: 108, sprint: 194, acceleration: 2.85, braking: 9, turnResponse: 16
+  full: 155, cruise: 108, sprint: 194, acceleration: 2.85, braking: 9, turnResponse: 16,
+  kickSpeed: 300, kickDuration: .25, kickRecovery: .8, kickAcceleration: 14
 };
 export const RULES = {
   energy: 100, rest: .59, swim: .8, burst: 2.7, lamp: 1.32, bite: 2,
@@ -11,13 +12,15 @@ export const RULES = {
 // Extend the spine behind the neck while keeping the skull and bite landmarks at atlas scale.
 const artScale = 540 / 2172;
 const neckX = 1280;
-const spineLength = 2560;
+const skullLength = 2172 - neckX;
+const spineLength = 2 * 2560 + skullLength;
 export const EEL = {
   patrolRadius: 490, revealRadius: 270, attractionTime: 3.2,
   stalkRadius: 245, litRadius: 192, cueLength: 1.35, windup: 1.25,
-  exposureMin: 25, exposureMax: 33, rushSpeed: 600, biteRadius: 46,
-  artScale, neckX, spineLength, width: (2172 - neckX + spineLength) * artScale,
-  recovery: 1.6, exitSpeed: 455, headTilt: .16
+  lockLead: .22, secondPulseLead: .4,
+  exposureMin: 25, exposureMax: 33, rushSpeed: 900, biteRadius: 46,
+  artScale, neckX, spineLength, width: (skullLength + spineLength) * artScale,
+  recovery: 1.6, exitSpeed: 682.5, headTilt: .16
 };
 export const BLACKOUT = 1.28;
 export const FEED = { openAt: .09, crunchAt: .16, swallowAt: .225, debrisLife: .85 };
@@ -46,7 +49,7 @@ export function difficultyKey(value) {
 }
 
 export const PREY = {
-  alarmRadius: 172, warningLead: 1.7, panicDuration: .87,
+  alarmRadius: 172, warningLead: 1.7, panicDuration: .87, schoolCooldown: 4,
   fleeRadius: 200, attraction: 224, spacing: 22
 };
 export const SPECIES = {
@@ -54,7 +57,7 @@ export const SPECIES = {
   lantern: { size: 21, speed: 47, food: 27, mass: 3, color: '#acb9fb' },
   shrimp: { size: 16, speed: 55, food: 22, mass: 2, color: '#f3ab82' },
   squid: { size: 25, speed: 37, food: 36, mass: 5, color: '#b3d9ee' },
-  eel: { size: 55, speed: 64, color: '#95748f' }
+  eel: { size: 55, speed: 96, color: '#95748f' }
 };
 export const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);

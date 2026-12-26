@@ -6,7 +6,7 @@ import { beginStalk, secondsToStrike, updateEel } from './eel.mjs';
 export function spawn(kind, x, y) {
   const body = { kind, ...SPECIES[kind], x, y, vx: 0, vy: 0, angle: between(-Math.PI, Math.PI),
     phase: between(0, 12), memory: 0, trail: [], nextTrail: 0, nextWave: between(.2, 2),
-    state: 'wander', panicUntil: -Infinity, slot: 0 };
+    state: 'wander', panicUntil: -Infinity, waryUntil: -Infinity, slot: 0 };
   if (kind === 'eel') beginStalk(body, 0);
   return body;
 }
@@ -54,6 +54,25 @@ function escapeBearing(c, eel, player) {
   return outward + clamp(turn * .78 + spread * .66, -1.52, 1.52);
 }
 
+/** Start the escape immediately, including trails on the frame of a successful bite. */
+function scatter(c, heading, time) {
+  c.state = 'scatter';
+  c.escape = heading;
+  c.panicUntil = time + PREY.panicDuration;
+  c.nextWave = c.nextTrail = time;
+}
+
+/** Fan surviving schoolmates away from the angler. The light stays ineffective after panic ends. */
+export function scatterSchool(game, caught) {
+  if (caught.school === undefined) return;
+  for (const mate of game.creatures) {
+    if (mate.school !== caught.school || mate === caught) continue;
+    const spread = mate.slot * 2 / mate.schoolSize;
+    scatter(mate, angleTo(game.player, mate) + spread, game.time);
+    mate.waryUntil = game.time + PREY.schoolCooldown;
+  }
+}
+
 /** Send the startle response through nearby schoolmates, never through distant stragglers. */
 function alarmPrey(eel, game) {
   const radius = alarmRadius(eel, game);
@@ -69,9 +88,7 @@ function alarmPrey(eel, game) {
   }
   for (const c of startled) {
     if (game.time < c.panicUntil + 1.1) continue;
-    c.escape = escapeBearing(c, eel, game.player);
-    c.panicUntil = game.time + PREY.panicDuration;
-    c.nextWave = c.nextTrail = game.time;
+    scatter(c, escapeBearing(c, eel, game.player), game.time);
   }
 }
 
@@ -134,7 +151,7 @@ function intention(c, game) {
     return { state: 'scatter', heading: c.escape, speed: 145 + 155 * force };
   }
   const reach = PREY.attraction + (c.kind === 'copepod' ? 55 : 0);
-  if (p.light && distance(c, game.lure) < reach) return approach(c, game, t);
+  if (p.light && game.time >= c.waryUntil && distance(c, game.lure) < reach) return approach(c, game, t);
   if (gap < PREY.fleeRadius) {
     const urgency = clamp((RULES.biteRange + 45 - gap) / 44, 0, 1);
     const sprint = urgency * (150 + 125 * p.noise);

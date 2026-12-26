@@ -1,5 +1,5 @@
 import { DIFFICULTY, EEL, FEED, FIELD, RULES, SWIM, angleTo, between, clamp, difficultyKey, distance } from './config.mjs';
-import { spawn, schools, updateCreatures } from './creatures.mjs';
+import { scatterSchool, spawn, schools, updateCreatures } from './creatures.mjs';
 import { indexCreatures, move, nearby } from './physics.mjs';
 import { bodyPose, createSwim, updateSwim, updateWake, worldPoint } from './swim.mjs';
 import { beginStarvation } from './ending.mjs';
@@ -19,7 +19,8 @@ export function createGame(level = 'normal') {
   const difficulty = difficultyKey(level);
   const supply = DIFFICULTY[difficulty];
   const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0,
-    angle: 0, turnRate: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, noise: 0 };
+    angle: 0, turnRate: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, noise: 0,
+    bursting: false, kickAt: -Infinity };
   const bearing = between(-.62, .62) + (Math.random() < .5 ? Math.PI : 0);
   const range = EEL.patrolRadius + between(-85, 115);
   const eel = spawn('eel', player.x + Math.cos(bearing) * range, player.y + Math.sin(bearing) * range);
@@ -55,21 +56,28 @@ function turnToward(p, target, dt) {
 }
 
 /** Aim even at rest. Brake through a tight turn before driving into the new heading. */
-function steer(p, { aim, burst }, dt) {
+function steer(p, aim, topSpeed, dt) {
   const gap = aim ? distance(p, aim) : 0;
   const error = turnToward(p, gap > 2 ? angleTo(p, aim) : p.angle, dt);
   // Keep the current side through vertical aim to prevent rapid flicker.
   const horizontal = Math.cos(p.angle);
   if (Math.abs(horizontal) > .04) p.facing = Math.sign(horizontal);
   const reach = clamp((gap - RULES.biteRange) / (SWIM.full - RULES.biteRange), 0, 1);
-  return reach * (burst ? SWIM.sprint : SWIM.cruise) * Math.max(0, Math.cos(error));
+  return reach * topSpeed * Math.max(0, Math.cos(error));
+}
+
+/** Give a fresh burst one strong tail stroke. Holding Shift settles into the usual sprint. */
+function startKick(p, burst, time) {
+  if (burst && !p.bursting && time - p.kickAt >= SWIM.kickRecovery) p.kickAt = time;
+  p.bursting = burst;
+  return burst && time - p.kickAt < SWIM.kickDuration;
 }
 
 /** Retain speed along the turning body axis without swimming sideways. */
-function propel(p, target, dt) {
+function propel(p, target, kicking, dt) {
   const dx = Math.cos(p.angle), dy = Math.sin(p.angle);
   const forward = Math.hypot(p.vx, p.vy);
-  const rate = forward > target ? SWIM.braking : SWIM.acceleration;
+  const rate = forward > target ? SWIM.braking : kicking ? SWIM.kickAcceleration : SWIM.acceleration;
   const speed = target + (forward - target) * Math.exp(-rate * dt);
   const glide = !target && speed < .25 ? 0 : speed;
   p.vx = dx * glide;
@@ -81,9 +89,11 @@ function propel(p, target, dt) {
 /** Resolve steering and animation from the incoming current, then charge for actual motion. */
 function updatePlayer(game, input, dt) {
   const p = game.player;
-  const target = steer(p, input, dt);
+  const kicking = startKick(p, input.burst, game.time);
+  const topSpeed = kicking ? SWIM.kickSpeed : input.burst ? SWIM.sprint : SWIM.cruise;
+  const target = steer(p, input.aim, topSpeed, dt);
   const incoming = { vx: p.vx, vy: p.vy };
-  propel(p, target, dt);
+  propel(p, target, kicking, dt);
   if (input.toggle) p.light = !p.light;
   updateSwim(game, target / SWIM.sprint, incoming, dt);
   p.energy -= dt * (RULES.rest + p.noise * RULES.swim + (input.burst ? p.noise * RULES.burst : 0) + (p.light ? RULES.lamp : 0));
@@ -109,6 +119,7 @@ function bite(game) {
     }
   }
   if (!target) return;
+  scatterSchool(game, target);
   // Bank the catch immediately so even a last-second bite can prevent starvation.
   game.meals.push({ prey: target, at: game.time, impact: null });
   p.energy = clamp(p.energy + target.food, 0, RULES.energy);

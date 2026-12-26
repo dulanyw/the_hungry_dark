@@ -137,11 +137,19 @@ Creature AI should support:
 - Remaining motionless
 - Reacting to environmental disturbances
 
+### School response
+
+A successful catch sends the surviving members of the same school darting away in a fan. Their initial panic lasts 0.87 seconds. For four seconds from the bite, they ignore the lure and flee if the angler approaches. Other schools and solitary prey keep their own behaviour.
+
 ### Gulper eel
 
 The eel starts beyond the lure's reach and occasionally makes a closer pass. A brief flash can catch its eye and teeth within 270 world units. Sustained light draws it closer over several seconds. Darkness lets that attraction subside, though the eel keeps hunting.
 
-The jaws open over a 1.25-second amber warning. Halfway through, the eel locks its heading. It lunges at 600 world units per second, giving the player a chance to dodge across its path during the warning. Two travelling waves run down its long, tapering body. After a miss, the tail clears the screen before the eel dives and returns to its wider patrol.
+The jaws open over a 1.25-second amber warning. The eel shadows the angler and predicts its position at impact from its current velocity. A brighter second ripple, pressure thump and eye flash arrive 0.4 seconds before launch. The eel locks its heading with 0.22 seconds left, then lunges at 900 world units per second.
+
+A fresh burst delivers a quarter-second kick before settling into a steady sprint. The kick recharges in 0.8 seconds and requires a new Shift press. A lateral burst just after the second pulse can spoil the eel's aim. Contact with the jaws decides the outcome throughout the strike.
+
+Travelling waves run down the eel's 150 articulated segments. After a miss, the full tail clears the screen before the eel dives and returns to its wider patrol.
 
 ## 8. Eldritch Horror
 

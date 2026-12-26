@@ -13,13 +13,14 @@ const TAU = Math.PI * 2;
 function ripple(ctx, wave, time) {
   const age = clamp((time - wave.at) / wave.life, 0, 1);
   const radius = 7 + (wave.reverse ? 1 - age : age) * (39 + wave.strength * 1.85);
-  const opacity = Math.sin(Math.PI * age) * (wave.reverse ? .39 : .25 + wave.strength * .003);
+  const opacity = wave.second ? .95 * (1 - age) ** 1.3
+    : Math.sin(Math.PI * age) * (wave.reverse ? .39 : .25 + wave.strength * .003);
   const arc = wave.reverse ? Math.PI : 1.3;
   ctx.save();
   ctx.translate(wave.x, wave.y);
   ctx.rotate(wave.angle);
   const crest = ctx.createLinearGradient(0, -radius, 0, radius);
-  const hue = wave.hunting ? '#ffc19b' : wave.reverse ? '#cc98ff' : '#8bddeb';
+  const hue = wave.second ? '#ff9a45' : wave.hunting ? '#ffc19b' : wave.reverse ? '#cc98ff' : '#8bddeb';
   crest.addColorStop(0, hue + '00');
   crest.addColorStop(.5, hue);
   crest.addColorStop(1, hue + '00');
@@ -27,7 +28,7 @@ function ripple(ctx, wave, time) {
   const strengthScale = ctx.globalAlpha;
   for (let i = 0; i < 2; i++) {
     ctx.globalAlpha = strengthScale * opacity * (i ? .35 : 1);
-    ctx.lineWidth = wave.hunting ? 1.65 : wave.strength > 40 ? 1.15 : .65;
+    ctx.lineWidth = wave.second ? 3 : wave.hunting ? 1.65 : wave.strength > 40 ? 1.15 : .65;
     ctx.beginPath();
     for (let k = 0; k <= 54; k++) {
       const angle = arc * (k / 27 - 1);
@@ -56,7 +57,7 @@ function predatorWave(ctx, game, view) {
   const reach = Math.min(gap, edge + 6);
   ripple(ctx, {
     x: p.x + dx * reach, y: p.y + dy * reach, angle: Math.atan2(-dy, -dx),
-    strength: 74, at, life: period, hunting
+    strength: 74, at, life: period, hunting, second: game.threat.second
   }, game.time);
   ctx.restore();
 }
