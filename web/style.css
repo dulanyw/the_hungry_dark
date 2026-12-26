@@ -11,8 +11,8 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body { margin: 0; overflow: hidden }
-canvas, main { position: fixed; inset: 0; width: 100%; height: 100% }
-canvas { outline: none; cursor: crosshair }
+body > canvas, main { position: fixed; inset: 0; width: 100%; height: 100% }
+body > canvas { outline: none; cursor: crosshair }
 main { overflow: auto; display: grid; align-items: center }
 .panel {
   --size: min(7.25vw, 12.6vh);
@@ -158,65 +158,14 @@ header {
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
-.energy {
-  --tint: #39beba;
-  --fill: linear-gradient(90deg, var(--tint), currentColor);
+#reserve {
   position: fixed;
-  bottom: var(--hud-inset);
   left: 50%;
-  transform: translateX(-50%);
-  width: min(58vw, 58rem);
-  height: var(--control-size);
-  display: grid;
-  grid-template-columns: 2em minmax(0, 1fr) 5ch;
-  align-items: center;
-  gap: .8em;
-  color: var(--aqua);
-  font-size: clamp(16px, 1.38vw, 23px);
-  font-weight: 650;
-  letter-spacing: .02em;
-  text-shadow: 0 1px 4px #000;
+  bottom: calc(var(--hud-inset) + var(--control-size) / 2);
+  transform: translate(-50%, 50%);
+  width: min(54rem, 55vw);
+  height: clamp(46px, 7.5vh, 72px);
 }
-.energy.low { --tint: #f48937; color: #ffca85 }
-.energy.critical { --tint: #ef303e; color: #ff7971 }
-.energy svg {
-  width: 100%;
-  height: auto;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2.2;
-  filter: drop-shadow(0 0 5px var(--tint));
-  transform: scale(calc(1 + var(--beat) * .12));
-}
-.track {
-  position: relative;
-  border: 1px solid color-mix(in srgb, currentColor 52%, transparent);
-  border-radius: 4px;
-  padding: 2px;
-  background: #020912ee;
-  box-shadow: 0 0 16px color-mix(in srgb, var(--tint) 20%, transparent);
-}
-/* Ten quiet divisions show the shrinking reserve even at the edges of tunnel vision. */
-.track::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  background: linear-gradient(to right, transparent calc(100% - 1px), #01091488 0) 0 0 / 10% 100%;
-}
-progress {
-  display: block;
-  width: 100%;
-  height: clamp(11px, 1.6vh, 17px);
-  appearance: none;
-  border: 0;
-  border-radius: 2px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--tint) 15%, #0a111b);
-  color: inherit;
-}
-progress::-webkit-progress-bar { background: transparent }
-progress::-webkit-progress-value { background: var(--fill) }
-progress::-moz-progress-bar { background: var(--fill) }
 .stats { grid-column: 2; display: flex; align-items: center; text-align: center; gap: 3vw }
 .stats b { display: block; margin-top: .18em; font: 400 clamp(18px, 1.65vw, 30px) var(--serif); letter-spacing: .06em; color: white }
 #pause, #sound { justify-self: end; pointer-events: auto; width: var(--control-size); height: var(--control-size); padding: 0; border: 1px solid #b0f7ff66; border-radius: 50% }
@@ -287,7 +236,6 @@ main[data-mode=ended]:not([hidden]) + #sound { animation: surface 1.6s ease-in-o
 }
 @media (prefers-reduced-motion: reduce) {
   [data-mode=ended] #state { animation: none }
-  .energy svg { transform: none }
 }
 @media (max-aspect-ratio: 1/1) {
   main[data-mode=title] { align-items: end; background: linear-gradient(transparent 33%,#000713a3 54%,#010611fa 89%) }
@@ -298,7 +246,7 @@ main[data-mode=ended]:not([hidden]) + #sound { animation: surface 1.6s ease-in-o
 @media (max-width: 620px) {
   :root { --control-size: 34px }
   header { letter-spacing: .07em }
-  .energy { width: calc(100% - 7rem); gap: .5em; font-size: 15px }
+  #reserve { width: calc(100% - 6rem); height: 44px }
   .stats { justify-content: center; gap: 4vw }
 }
 @media (max-height: 540px) and (orientation: landscape) {

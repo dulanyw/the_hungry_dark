@@ -6,6 +6,7 @@ import { BLACKOUT, CAPTURE, DIFFICULTY, EEL, FEED, PREY, RULES, STARVATION, SWIM
 import { advanceEnding, ambushPose, capturePose, fadeAmount, starvationPose } from '../web/ending.mjs';
 import { createMix } from '../web/audio.mjs';
 import { advanceHeartbeat, heartbeatTarget, vision } from '../web/heartbeat.mjs';
+import { reserveShape } from '../web/reserve.mjs';
 import { createVoices } from '../web/voices.mjs';
 import { gape, spine } from '../web/gulper.mjs';
 import { indexCreatures } from '../web/physics.mjs';
@@ -639,6 +640,25 @@ test('heartbeat distinguishes hidden, heard and close eels and swells at low ene
   assert.ok(heartbeatTarget(game).bpm >= near.bpm);
   p.energy = 100;
   assert.deepEqual(heartbeatTarget(game), calm);
+});
+
+test('ten chambers flex from the middle outward without changing the visible reserve', () => {
+  const rest = reserveShape(.56, Infinity, false);
+  const onset = reserveShape(.56, .04, false);
+  const ripple = reserveShape(.56, .1, false);
+  assert.equal(rest.length, 10);
+  assert.ok(onset[4].radius > rest[4].radius);
+  assert.equal(onset[0].radius, rest[0].radius);
+  assert.ok(ripple[0].radius > rest[0].radius);
+  assert.ok(ripple[9].radius > rest[9].radius);
+  assert.deepEqual(reserveShape(.56, .04, true), rest);
+  for (const frame of [rest, onset, ripple]) {
+    assert.ok(frame.slice(0, 5).every(cell => cell.fill === 1));
+    assert.ok(Math.abs(frame[5].fill - .6) < 1e-6);
+    assert.ok(frame.slice(6).every(cell => cell.fill === 0));
+  }
+  assert.ok(reserveShape(1, 0, false).every(cell => cell.fill === 1));
+  assert.ok(reserveShape(0, 0, false).every(cell => cell.fill === 0));
 });
 
 test('vision follows both thuds without audio and opens after feeding or death', () => {

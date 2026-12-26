@@ -14,13 +14,7 @@
 <body>
   <canvas aria-label="Underwater game view" tabindex="-1"></canvas>
   <header id="hud" hidden>
-    <div class="energy" id="reserve">
-      <svg viewBox="0 0 36 24" aria-hidden="true">
-        <path d="M1 13h7l4-7 5 16 5-20 4 11h9"/>
-      </svg>
-      <div class="track"><progress id="energy" aria-label="Energy remaining" max="100" value="100"></progress></div>
-      <span id="percent" aria-hidden="true"></span>
-    </div>
+    <canvas id="reserve" role="progressbar" aria-label="Energy remaining" aria-valuenow="100"></canvas>
     <div class="stats">
       <span>Time<b id="time">00:00</b></span>
       <span>Biomass<b id="mass">0</b></span>

@@ -12,7 +12,7 @@ Point the mouse to steer. The angler slows into tight turns and bites along its 
 
 Prey flee in the dark, even when you're still. Aim your lure, switch it on and keep it lit through the bite. Copepods follow a faint light from farther away, lanternfish hesitate in schools, shrimp zigzag and glass squid swim in pulses. Frightened prey ignore the lure until they calm down.
 
-The bottom bar drains even when you hold still. It turns amber at 25% and red at 10%. If it empties, you starve.
+The ten glowing sections along the bottom pulse with your heartbeat. Each holds a tenth of your food reserve. The glow recedes even when you hold still, turning amber at 25% and red at 10%. If it goes out, you starve.
 
 A catch restores energy immediately. Listen for a crunch as the jaws snap shut and watch for scales and bubbles drifting away. Larger prey make a deeper crunch. Your heartbeat settles as you recover unless the eel is still close.
 

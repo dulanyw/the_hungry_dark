@@ -208,7 +208,7 @@ Design the input system to support future mobile and touch controls.
 
 Keep the HUD minimal to preserve immersion.
 
-- A wide meter at the bottom shows the remaining percentage alongside a heartbeat symbol. It turns amber at 25% and red at 10%. The symbol follows the heartbeat unless reduced motion is enabled.
+- Ten translucent chambers form a tapered bar at the bottom. Each holds a tenth of the angler's food reserve. Light drains continuously from right to left, turning amber at 25% and red at 10%. Each heartbeat sends a slight swell from the middle toward the tips. Reduced motion keeps the chambers still.
 - Survival timer
 - Biomass consumed
 - Current score
