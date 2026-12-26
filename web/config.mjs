@@ -8,10 +8,16 @@ export const RULES = {
   encounterAt: 68, encounterDuration: 9,
   predatorRange: 780, preyRange: 180
 };
+// Extend the spine behind the neck while keeping the skull and bite landmarks at atlas scale.
+const artScale = 540 / 2172;
+const neckX = 1280;
+const spineLength = 2560;
 export const EEL = {
+  patrolRadius: 490, revealRadius: 270, attractionTime: 3.2,
   stalkRadius: 245, litRadius: 192, cueLength: 1.35, windup: 1.25,
-  exposureMin: 25, exposureMax: 33, rushSpeed: 300, biteRadius: 46,
-  recovery: 1.6, width: 540, exitSpeed: 415, headTilt: .16
+  exposureMin: 25, exposureMax: 33, rushSpeed: 600, biteRadius: 46,
+  artScale, neckX, spineLength, width: (2172 - neckX + spineLength) * artScale,
+  recovery: 1.6, exitSpeed: 455, headTilt: .16
 };
 export const BLACKOUT = 1.28;
 export const FEED = { openAt: .09, crunchAt: .16, swallowAt: .225, debrisLife: .85 };

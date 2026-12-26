@@ -4,12 +4,13 @@ import { closure } from './ending.mjs';
 import { fishPose } from './swim.mjs';
 
 // Landmarks in the original 2172 x 724 artwork. The collision center stays inside the jaws.
-const SCALE = EEL.width / 2172;
+const SCALE = EEL.artScale;
 const MOUTH = { x: 1900, y: 350 };
 const HINGE = { x: 1440, y: 330 };
-const NECK = { x: 1280, y: 305 };
+const NECK = { x: EEL.neckX, y: 305 };
 const SEGMENT = 40;
-const BUFFER = { x: -110, y: -400, width: 2500, height: 1500 };
+const EXTENSION = EEL.spineLength - NECK.x;
+const BUFFER = { x: -110 - EXTENSION, y: -400, width: 2500 + EXTENSION, height: 1500 };
 
 // Trace the near gum lines and individual fangs in atlas pixels. The recesses between
 // them leave the second tooth row and the back of the throat behind a trapped fish.
@@ -59,16 +60,17 @@ export function gape(eel, time) {
  */
 export function spine(eel) {
   const joints = [{ ...NECK, z: 0 }];
-  for (let source = NECK.x; source > 0; source -= SEGMENT) {
-    const u = 1 - (source - SEGMENT / 2) / NECK.x;
+  for (let along = 0; along < EEL.spineLength; along += SEGMENT) {
+    const u = (along + SEGMENT / 2) / EEL.spineLength;
     const previous = joints.at(-1);
-    const wave = eel.stroke - u * 7.45;
-    const amplitude = (.56 + .38 * eel.power) * u;
+    // A second wave travels down the longer body. The shoulders stay comparatively rigid.
+    const wave = eel.stroke - u * 11.4;
+    const amplitude = (.64 + .34 * eel.power) * u ** .86;
     const pitch = amplitude * Math.sin(wave);
     const yaw = amplitude * .69 * Math.cos(wave);
     const projected = SEGMENT * Math.cos(yaw);
     joints.push({ x: previous.x - projected * Math.cos(pitch), y: previous.y + projected * Math.sin(pitch),
-      z: previous.z + SEGMENT * Math.sin(yaw), pitch, yaw, source });
+      z: previous.z + SEGMENT * Math.sin(yaw), pitch, yaw, u });
   }
   return joints;
 }
@@ -104,20 +106,25 @@ export function loadGulper() {
   return art;
 }
 
-/** Overlap the rigid vertebrae under the adjacent scales. Foreshorten strokes moving into depth. */
+/** Map successive strips of skin to the longer skeleton. Add muscle behind the head
+ * and taper to the original whip tip. Yaw shortens only the projected bone length.
+ */
 function body(ctx, skin, eel) {
   const joints = spine(eel);
+  const stride = NECK.x * SEGMENT / EEL.spineLength;
   for (let i = joints.length - 1; i > 0; i--) {
     const bone = joints[i];
     const base = joints[i - 1];
-    const overlap = 12;
-    const start = Math.max(0, bone.source - SEGMENT - overlap);
-    const length = bone.source - start + overlap;
+    const source = NECK.x - (i - 1) * stride;
+    const overlap = stride * .34;
+    const start = Math.max(0, source - stride - overlap);
+    const length = source - start + overlap;
     ctx.save();
     ctx.translate(base.x, base.y);
     ctx.rotate(-bone.pitch);
-    const depth = Math.cos(bone.yaw);
-    ctx.drawImage(skin, start, 0, length, 550, (start - bone.source) * depth, -NECK.y, length * depth, 550);
+    const depth = SEGMENT / stride * Math.cos(bone.yaw);
+    const girth = 1 + .28 * Math.sin(Math.PI * bone.u);
+    ctx.drawImage(skin, start, 0, length, 550, (start - source) * depth, -NECK.y * girth, length * depth, 550 * girth);
     ctx.restore();
   }
 }

@@ -326,6 +326,9 @@ test('the eel body wave advances without stretching or moving the neck anchor', 
   const eel = game.creatures.find(c => c.kind === 'eel');
   game.creatures = [eel];
   const initial = spine(eel);
+  assert.equal(initial.length, 65);
+  assert.ok(initial[0].x - initial.at(-1).x > 2.2e3);
+  assert.ok(Math.abs(EEL.width - 858) < 2);
   let travel = 0;
   for (let i = 0; i < 150; i++) {
     tick(game);
@@ -373,8 +376,12 @@ test('a near pass splits the lanternfish school in darkness before the first att
   const school = game.creatures.filter(c => c.school === 0);
   game.creatures = [eel, ...school];
   game.cells = indexCreatures(game.creatures);
-  eel.nextCue = .5;
-  for (let i = 0; i < 35; i++) tick(game);
+  // Start with a real near pass along the bearing of the first school.
+  const range = distance(game.player, eel);
+  eel.x = game.player.x + (eel.x - game.player.x) * EEL.stalkRadius / range;
+  eel.y = game.player.y + (eel.y - game.player.y) * EEL.stalkRadius / range;
+  eel.nextCue = .05;
+  for (let i = 0; i < 9; i++) tick(game);
   assert.equal(eel.state, 'stalk');
   assert.equal(school.length, DIFFICULTY.normal.schoolSize);
   assert.ok(school.every(c => c.state === 'scatter'));
@@ -427,7 +434,8 @@ test('the eel holds its course until its entire tail exits even at the trench wa
     assert.equal(game.threat, null);
     for (let i = 0; i < 105; i++) tick(game);
     assert.equal(eel.state, 'stalk');
-    assert.ok(Math.abs(distance(eel, p) - EEL.stalkRadius) < 5);
+    assert.ok(Math.abs(distance(eel, p) - EEL.patrolRadius) < 10);
+    assert.equal(eel.interest, 0);
   }
 });
 
@@ -760,6 +768,31 @@ test('offscreen warnings follow relative motion, bearing and pursuit', () => {
   assert.equal(predatorSignal(player, eel, 2, close), null);
 });
 
+test('a flash only reveals a nearby eel, while sustained light draws it in from patrol', () => {
+  const game = createGame();
+  const p = game.player;
+  const eel = game.creatures.find(c => c.kind === 'eel');
+  game.creatures = [eel];
+  assert.ok(distance(eel, p) > EEL.revealRadius);
+  eel.nextCue = Infinity;
+  tick(game, { toggle: true });
+  for (let i = 0; i < 20; i++) tick(game);
+  assert.ok(game.lightMix > .9);
+  assert.deepEqual(visibility(game, eel), { light: 0, outline: 0 });
+  tick(game, { toggle: true });
+  for (let i = 0; i < 60; i++) tick(game);
+  assert.equal(eel.interest, 0);
+  assert.ok(distance(eel, p) > EEL.revealRadius);
+  tick(game, { toggle: true });
+  for (let i = 0; i < 240; i++) tick(game);
+  assert.ok(distance(eel, p) < EEL.revealRadius);
+  assert.ok(visibility(game, eel).light > .5);
+  tick(game, { toggle: true });
+  for (let i = 0; i < 180; i++) tick(game);
+  assert.ok(distance(eel, p) > EEL.revealRadius);
+  assert.deepEqual(visibility(game, eel), { light: 0, outline: 0 });
+});
+
 test('stalking alternates hidden passes with warnings and light hastens commitment', () => {
   const game = createGame();
   const eel = game.creatures.find(c => c.kind === 'eel');
@@ -777,11 +810,10 @@ test('stalking alternates hidden passes with warnings and light hastens commitme
   }
   assert.ok(warnings >= 2);
   assert.ok(distance(eel, { x: startX, y: startY }) > 100);
-  assert.ok(Math.abs(distance(eel, game.player) - EEL.stalkRadius) < 30);
   tick(game, { toggle: true });
-  for (let i = 0; i < 20; i++) tick(game);
+  for (let i = 0; i < 225; i++) tick(game);
   assert.ok(visibility(game, eel).light > .5);
-  for (let i = 0; i < 420 && eel.state === 'stalk'; i++) tick(game);
+  for (let i = 0; i < 195 && eel.state === 'stalk'; i++) tick(game);
   assert.equal(eel.state, 'windup');
   assert.ok(game.threat.hunting);
 });
@@ -795,8 +827,12 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
     eel.exposure = eel.threshold;
     tick(game);
     assert.equal(eel.state, 'windup');
-    for (let i = 0; i < 100 && eel.state === 'windup'; i++) tick(game);
+    const evade = { aim: { x: p.x, y: p.y + 220 }, burst: true };
+    for (let i = 0; i < 100 && eel.state === 'windup'; i++) {
+      tick(game, dodge && eel.stateUntil - game.time < .4 ? evade : {});
+    }
     assert.equal(eel.state, 'hunt');
+    assert.ok(Math.abs(Math.hypot(eel.vx, eel.vy) - 600) < .001);
     const heading = eel.angle;
     for (let i = 0; i < 110 && eel.state === 'hunt'; i++) {
       tick(game, dodge ? { aim: { x: p.x, y: p.y + 220 }, burst: true } : {});
@@ -806,6 +842,24 @@ test('a committed pass can be dodged but a direct hit kills even a well-fed angl
     for (let i = 0; i < 90; i++) tick(game);
     assert.ok(dodge ? p.energy > 85 : p.energy === 0);
     assert.equal(Boolean(game.death), !dodge);
+  }
+});
+
+test('a fast lunge catches a graze between frames without widening the jaws', () => {
+  const dt = .04;
+  const halfStep = EEL.rushSpeed * dt / 2;
+  for (const offset of [-.5, .5]) {
+    const game = createGame();
+    const p = game.player;
+    const gap = EEL.biteRadius + offset;
+    const eel = spawn('eel', p.x - halfStep, p.y + gap);
+    game.creatures = [eel];
+    Object.assign(eel, { state: 'hunt', stateUntil: 1, vx: EEL.rushSpeed, vy: 0,
+      angle: 0, lastGapX: halfStep, lastGapY: -gap });
+    assert.ok(distance(p, eel) > EEL.biteRadius);
+    tick(game, {}, dt);
+    assert.ok(distance(p, eel) > EEL.biteRadius);
+    assert.equal(eel.state, offset < 0 ? 'caught' : 'hunt');
   }
 });
 

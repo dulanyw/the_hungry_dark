@@ -31,10 +31,11 @@ export function predatorSignal(player, eel, time, previous) {
 /** The eye and enamel scatter lure light farther than prey. A rush displaces water even in darkness. */
 function eelVisibility(game, eel, gap) {
   const range = distance(eel, game.lure);
-  const reflection = clamp((385 - range) / 185, 0, 1);
+  const proximity = clamp((EEL.revealRadius - gap) / 62, 0, 1);
+  const reflection = proximity * clamp((EEL.revealRadius + RULES.lureRadius - range) / 156, 0, 1);
   const rise = eel.surfacedAt ? clamp((game.time - eel.surfacedAt) / .65, 0, 1) : 1;
   const light = game.lightMix * Math.sqrt(reflection) * rise;
-  let outline = eel.memory * .14;
+  let outline = eel.memory * .14 * proximity;
   if (eel.state === 'windup') {
     const progress = clamp(1 - (eel.stateUntil - game.time) / EEL.windup, 0, 1);
     outline = Math.max(outline, .12 + progress * .39);

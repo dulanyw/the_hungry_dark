@@ -21,7 +21,8 @@ export function createGame(level = 'normal') {
   const player = { x: FIELD.width / 2, y: FIELD.height / 2, vx: 0, vy: 0,
     angle: 0, turnRate: 0, facing: 1, light: false, energy: RULES.energy, bite: 0, noise: 0 };
   const bearing = between(-.62, .62) + (Math.random() < .5 ? Math.PI : 0);
-  const eel = spawn('eel', player.x + Math.cos(bearing) * EEL.stalkRadius, player.y + Math.sin(bearing) * EEL.stalkRadius);
+  const range = EEL.patrolRadius + between(-85, 115);
+  const eel = spawn('eel', player.x + Math.cos(bearing) * range, player.y + Math.sin(bearing) * range);
   eel.angle = angleTo(eel, player);
   const creatures = [...solitaryPrey(player, supply.solitary), eel, ...schools(player, bearing, supply)];
   const smallPrey = Object.keys(supply.solitary);

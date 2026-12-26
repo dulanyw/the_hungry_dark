@@ -32,7 +32,9 @@ Prey also become scarcer across the trench at higher difficulties. After a catch
 
 ## Listen
 
-Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. The lure reveals its jaws, but keeping it lit or swimming quickly brings the attack sooner. When the jaws spread and ripples turn amber, point across the eel's path and burst. The eel commits to a straight lunge and retreats after one pass.
+Sound starts when you descend. A low growl and a broad ripple occasionally give away the circling eel. A quick flash reveals its jaws only if it's already nearby. Leave the lure on and the eel swims closer. Light and fast swimming both bring the attack sooner.
+
+When the jaws spread and ripples turn amber, aim across the eel's path and burst before it lunges. It commits to a straight line halfway through the warning.
 
 The lure clicks when you switch it on or off. Listen for a double heartbeat that quickens when you hear the eel and races as the eel closes in. Below 55% energy, the edges of your vision close in and pulse a deeper red with each beat. Feeding restores your view. Below 10% energy, the water sounds recede and your pulse races even when the eel is far away.
 

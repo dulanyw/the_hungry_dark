@@ -36,6 +36,7 @@ A single energy bar governs the player's survival and abilities.
 - At zero energy the dive ends. The angler slows to a stop, its lure flickers out and the last two heartbeats fade. It hangs motionless for three seconds before the eel scoops it up in one uninterrupted pass at full speed.
 - A gulper eel bite ends the dive immediately, regardless of energy. The angler struggles in its jaws.
 - In both endings the angler sits between the near and far rows of teeth. Each jaw closure produces a wet crunch. The scene fades to black and holds for 1.28 seconds before the illustrated red Game Over title lands with a heavy bass impact.
+- The title stands alone for 1.15 seconds. The red glow, dive results and controls then fade in together over 1.6 seconds.
 
 Remaining stationary with the lure extinguished is the most energy-efficient state.
 
@@ -135,6 +136,12 @@ Creature AI should support:
 - Ambushing
 - Remaining motionless
 - Reacting to environmental disturbances
+
+### Gulper eel
+
+The eel starts beyond the lure's reach and occasionally makes a closer pass. A brief flash can catch its eye and teeth within 270 world units. Sustained light draws it closer over several seconds. Darkness lets that attraction subside, though the eel keeps hunting.
+
+The jaws open over a 1.25-second amber warning. Halfway through, the eel locks its heading. It lunges at 600 world units per second, giving the player a chance to dodge across its path during the warning. Two travelling waves run down its long, tapering body. After a miss, the tail clears the screen before the eel dives and returns to its wider patrol.
 
 ## 8. Eldritch Horror
 

@@ -7,6 +7,7 @@ export function beginStalk(eel, time) {
   eel.surfacedAt = time;
   eel.orbit = Math.random() < .5 ? -1 : 1;
   eel.exposure = 0;
+  eel.interest = 0;
   eel.threshold = between(EEL.exposureMin, EEL.exposureMax);
   eel.cueAt = -Infinity;
   eel.nextCue = time + between(1.6, 2.7);
@@ -48,6 +49,20 @@ function exposureRate(player) {
   return 1 + 2.7 * Number(player.light) + 2.1 * player.noise ** 2;
 }
 
+/** Vary the patrol with the current. A sustained glow draws the eel in over several
+ * seconds. In darkness the eel can still make a close pass or commit to a hunt.
+ */
+function patrolDistance(eel, game, dt) {
+  const { time, player } = game;
+  eel.interest = clamp(eel.interest + dt * (player.light ? 1 / EEL.attractionTime : -.46), 0, 1);
+  const roam = EEL.patrolRadius + 93 * Math.sin(time * .49 + eel.phase);
+  const pursuit = clamp((eel.exposure / eel.threshold - .7) / .3, 0, 1);
+  const orbit = roam + (EEL.stalkRadius - roam) * pursuit;
+  const pass = Math.sin(Math.PI * clamp((time - eel.cueAt) / EEL.cueLength, 0, 1));
+  const radius = orbit + (EEL.litRadius - orbit) * eel.interest;
+  return radius - (220 - 197 * Math.max(pursuit, eel.interest)) * pass;
+}
+
 /** Give the eel occasional audible near passes. Light and bursts spend its patience faster. */
 function stalk(eel, game, dt) {
   const { time, player } = game;
@@ -55,9 +70,7 @@ function stalk(eel, game, dt) {
     eel.cueAt = time;
     eel.nextCue = time + between(3.4, 5.6);
   }
-  const pass = Math.sin(Math.PI * clamp((time - eel.cueAt) / EEL.cueLength, 0, 1));
-  const radius = EEL.stalkRadius + (EEL.litRadius - EEL.stalkRadius) * game.lightMix;
-  circle(eel, game, dt, radius - 23 * pass);
+  circle(eel, game, dt, patrolDistance(eel, game, dt));
   eel.exposure += dt * exposureRate(player);
   if (eel.exposure >= eel.threshold && distance(eel, player) < EEL.stalkRadius + 55) {
     eel.state = 'windup';
@@ -75,10 +88,24 @@ function windup(eel, game, dt) {
   move(eel, 0, 0, 9, dt);
   if (remaining <= 0) {
     eel.state = 'hunt';
+    eel.lastGapX = game.player.x - eel.x;
+    eel.lastGapY = game.player.y - eel.y;
     eel.vx = Math.cos(eel.angle) * EEL.rushSpeed;
     eel.vy = Math.sin(eel.angle) * EEL.rushSpeed;
     eel.stateUntil = game.time + eel.runLength / EEL.rushSpeed;
   }
+}
+
+/** Check the whole relative path between ticks, including fast grazes during a burst. */
+function crossesMouth(eel, player) {
+  const x = player.x - eel.x;
+  const y = player.y - eel.y;
+  const dx = (eel.lastGapX ?? x) - x;
+  const dy = (eel.lastGapY ?? y) - y;
+  const t = clamp(-(x * dx + y * dy) / (dx * dx + dy * dy || 1), 0, 1);
+  eel.lastGapX = x;
+  eel.lastGapY = y;
+  return Math.hypot(x + t * dx, y + t * dy) < EEL.biteRadius;
 }
 
 /** Freeze a fatal contact at the lip. Only a miss continues past the player. */
@@ -87,7 +114,7 @@ function strike(eel, game, dt) {
   // A committed eel can cross the player boundary, even during a corner dodge.
   eel.x += eel.vx * dt;
   eel.y += eel.vy * dt;
-  if (distance(eel, p) < EEL.biteRadius) {
+  if (crossesMouth(eel, p)) {
     p.energy = 0;
     eel.state = 'caught';
     eel.snapAt = game.time;
@@ -118,7 +145,7 @@ function withdraw(eel, game, dt, camera) {
 /** Return at depth from the exit side, steering back inside the trench before surfacing. */
 function returnAtDepth(eel, game, dt) {
   const p = game.player;
-  const radius = EEL.stalkRadius;
+  const radius = EEL.patrolRadius;
   const dx = radius * Math.cos(eel.angle);
   const dy = radius * Math.sin(eel.angle);
   const x = p.x + (p.x + dx < 35 || p.x + dx > game.field.width - 35 ? -dx : dx);
