@@ -208,7 +208,7 @@ Design the input system to support future mobile and touch controls.
 
 Keep the HUD minimal to preserve immersion.
 
-- Energy bar
+- A wide meter at the bottom shows the remaining percentage alongside a heartbeat symbol. It turns amber at 25% and red at 10%. The symbol follows the heartbeat unless reduced motion is enabled.
 - Survival timer
 - Biomass consumed
 - Current score

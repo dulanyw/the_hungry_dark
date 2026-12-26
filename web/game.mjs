@@ -175,7 +175,7 @@ export function step(game, input, dt, updateSenses, camera) {
   game.score = Math.floor(game.time) + game.biomass * 18;
   if (game.player.energy <= 0) {
     game.player.energy = 0;
-    game.death = game.ending ? 'The eel found you.' : 'Your energy ran out.';
+    game.death = game.ending ? 'The eel found you.' : 'You starved.';
     game.ending ??= beginStarvation(game);
   }
   return game;

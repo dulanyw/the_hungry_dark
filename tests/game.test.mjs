@@ -1010,5 +1010,5 @@ test('starvation ends the run and surviving deep enough triggers inward pressure
   assert.ok(game.waves.some(wave => wave.reverse));
   game.player.energy = .001;
   tick(game);
-  assert.equal(game.death, 'Your energy ran out.');
+  assert.equal(game.death, 'You starved.');
 });

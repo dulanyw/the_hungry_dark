@@ -3,9 +3,9 @@ import { bindInput } from './input.mjs';
 import { createRenderer } from './render.mjs';
 import { updateSenses } from './senses.mjs';
 import { createAudio } from './audio.mjs';
-import { DIFFICULTY, difficultyKey } from './config.mjs';
+import { DIFFICULTY, HEART, RULES, difficultyKey } from './config.mjs';
 import { advanceEnding } from './ending.mjs';
-import { advanceHeartbeat } from './heartbeat.mjs';
+import { advanceHeartbeat, beatEnvelope } from './heartbeat.mjs';
 
 const get = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -19,6 +19,9 @@ const levels = get('levels');
 const difficultyStorage = 'the-hungry-dark.difficulty';
 const pauseButton = get('pause');
 const energy = get('energy');
+energy.max = RULES.energy;
+const reserve = get('reserve');
+const percent = get('percent');
 const scoreKey = 'the-hungry-dark.high-score';
 const soundKey = 'the-hungry-dark.sound';
 const soundButton = get('sound');
@@ -112,13 +115,17 @@ function clock(seconds) {
   return minutes + ':' + String(Math.floor(seconds) % 60).padStart(2, '0');
 }
 
-/** Reflect the live run in the HUD and flag low energy with its exact value. */
+/** Keep the fill continuous and the number stable between whole percentages. */
 function updateHud() {
-  const units = Math.ceil(game.player.energy);
   energy.value = game.player.energy;
-  get('percent').textContent = units + '%';
-  energy.setAttribute('aria-valuetext', units + ' percent');
-  energy.classList.toggle('low', units <= 25);
+  const units = Math.ceil(100 * game.player.energy / RULES.energy);
+  if (percent.textContent !== units + '%') {
+    percent.textContent = units + '%';
+    energy.setAttribute('aria-valuetext', units + ' percent');
+    reserve.classList.toggle('low', units <= 25);
+    reserve.classList.toggle('critical', units <= HEART.criticalAt * 100);
+  }
+  reserve.style.setProperty('--beat', beatEnvelope(game.heart.age).toFixed(2));
   get('time').textContent = clock(game.time);
   get('mass').textContent = game.biomass;
   get('score').textContent = game.score;
