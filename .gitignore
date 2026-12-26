@@ -1,5 +1,10 @@
 style.md
 *.dat
 *.log
-promo/node_modules/
+node_modules/
 promo/output/
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db

@@ -1,10 +1,20 @@
 # The Hungry Dark
 
-Survive as an anglerfish in an abyssal trench. Ghost trails and pressure arcs give away movement. Your lure reveals and attracts prey, draws the attention of a gulper eel, and spends the same energy you need to stay alive.
+![An anglerfish lights its lure above a deep ocean trench](web/art/angler.png)
+
+You're an anglerfish in an abyssal trench. In the dark, prey flee from your jaws. Switch on your lure and they come closer. So does the gulper eel.
+
+Every second costs energy. How long can you survive?
+
+**Content note** — The game includes sudden loud sounds, flashes, pulsing light and screen shake. Use the speaker button or press **M** to mute. The game respects your system's reduced motion setting.
 
 ## Run locally
 
-With Node.js 22 or later, run `node server.mjs` and open [The Hungry Dark](http://127.0.0.1:18427). The server uses Node's built-in modules. There is no package installation or build step.
+1. Install Node.js 22 or later and download or clone this repository.
+2. From the project folder, run `node server.mjs`.
+3. Open [The Hungry Dark](http://127.0.0.1:18427/) in your browser and select **Descend**.
+
+The game needs no package installation or build step. The server accepts connections only from your computer. Press **Ctrl+C** in the terminal to stop it.
 
 ## Touch controls
 
@@ -12,7 +22,7 @@ Drag anywhere in the water with one thumb. A slight drag turns the angler in pla
 
 With your other thumb, tap **Light** to switch the lure on or off, tap **Bite** to snap at prey, and tap **Burst** for a kick or hold it to sprint. You can keep steering through all three actions.
 
-The controls follow the game window. Touch controls appear at widths up to 768 CSS pixels, or up to 1024 pixels wide when the height is 540 pixels or less. To preview them on this PC, narrow the [game window](http://127.0.0.1:18427/). Click the buttons or hold a drag while using Space for light, Enter to bite and Shift to burst. Widen the window to restore mouse aiming. The server only accepts connections from this PC.
+The controls follow the game window. Touch controls appear at widths up to 768 CSS pixels, or up to 1024 pixels wide when the height is 540 pixels or less. To preview them on a computer, narrow the game window. Click the buttons or hold a drag while using Space for light, Enter to bite and Shift to burst. Widen the window to restore mouse aiming.
 
 ## Hunt
 
@@ -50,10 +60,10 @@ The first 20 seconds give you the most time to dodge. The warning gradually shor
 
 The lure clicks when you switch it on or off. Listen for a double heartbeat that quickens when you hear the eel and races as the eel closes in. Below 55% energy, the edges of your vision close in and pulse a deeper red with each beat. Feeding restores your view. Below 10% energy, the water sounds recede and your pulse races even when the eel is far away.
 
-At zero energy, the angler slows to a stop. Its lure flickers out and its heartbeat falls silent. After three seconds of stillness, the eel scoops up the body at full speed and disappears offscreen. Both endings feature a crunch as the jaws close, a fade to black, a 1.28-second hold and a sudden bass-heavy impact. Press M or use the speaker button to toggle sound. Your browser remembers the setting. Reduced motion in your system preferences disables the ending zoom, shake and title slam.
+The Web Audio API synthesizes the water, heartbeat, creature calls and action sounds locally. Your browser remembers your sound preference. Muting keeps the visual heartbeat. Reduced motion turns off the pulsing while retaining gradual tunnel vision.
 
-The Web Audio API synthesizes the water, heartbeat, creature calls and action sounds locally. Muting keeps the visual heartbeat. Reduced motion turns off the pulsing while retaining gradual tunnel vision.
+## Development
 
-## Checks
+Run `node tests/game.test.mjs` from the project folder to check gameplay and controls.
 
-Run `node tests/game.test.mjs`.
+The game lives in [web/](web/). The optional [teaser renderer](promo/README.md) has its own dependencies. The [design notes](Design.md) contain spoilers.
