@@ -208,7 +208,7 @@ On touchscreens, a drag anywhere in open water sets the heading and speed. A sma
 
 Keep the HUD minimal to preserve immersion.
 
-- Ten translucent chambers form a tapered bar at the bottom. Each holds a tenth of the angler's food reserve. Light drains continuously from right to left, turning amber at 25% and red at 10%. Each heartbeat sends a slight swell from the middle toward the tips. Reduced motion keeps the chambers still.
+- One translucent artery runs along the bottom. Nine internal folds divide it into tenths without breaking the outer wall. Light drains continuously from right to left, turning amber at 25% and red at 10%. Each heartbeat sends a slight swell from the middle toward the tips. Reduced motion keeps the artery still.
 - Survival timer
 - Biomass consumed
 - Current score

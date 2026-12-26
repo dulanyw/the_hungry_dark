@@ -9,113 +9,181 @@ const colors = {
   critical: ['#ab1632', '#ff5150', '#ffdebd']
 };
 
-/** A contraction travels out from the middle. Keep the amount of food independent of the beat. */
-export function reserveShape(fraction, age, reduced) {
-  return Array.from({ length: COUNT }, (_, i) => {
-    const side = (2 * i + 1) / COUNT - 1;
+/** Sample a single artery at the two ends and the nine internal tenth marks. */
+export function reserveShape(width, fraction, age, reduced) {
+  const nodes = Array.from({ length: COUNT + 1 }, (_, i) => {
+    const side = 2 * i / COUNT - 1;
     const beat = reduced ? 0 : beatEnvelope(age - .075 * Math.abs(side));
-    const taper = 1 - .47 * side ** 2;
+    const taper = 1 - .42 * side ** 4;
     return {
-      fill: clamp(fraction * COUNT - i, 0, 1),
-      y: 2.1 * Math.sin(i * .86) + 1.6 * side ** 2 - beat * taper,
-      radius: (9.8 + .5 * Math.sin(i * 4)) * taper * (1 + .17 * beat),
+      x: width * i / COUNT,
+      y: 1.45 * Math.sin(side * 4.7) + .6 * Math.sin(side * 8) - beat * taper,
+      radius: 10.7 * taper * (1 + .15 * beat),
       beat
     };
   });
+  return { nodes, edge: width * clamp(fraction, 0, 1) };
 }
 
-/** Trace a soft membrane with curved seams, narrowing the two outer ends to points. */
-function membrane(width, r, index) {
-  const left = index === 0 ? .12 : .7;
-  const right = index === COUNT - 1 ? .12 : .7;
-  const w = width;
+/** Follow the same smooth contour at a chosen depth within the wall, in either direction. */
+function trace(path, nodes, depth, direction) {
+  const height = node => node.y + depth * node.radius;
+  const start = direction > 0 ? 0 : COUNT;
+  const dx = nodes[1].x * direction / 3;
+  for (let i = start; i + direction >= 0 && i + direction <= COUNT; i += direction) {
+    const a = nodes[i], b = nodes[i + direction];
+    const before = nodes[i - direction] ?? a;
+    const after = nodes[i + direction * 2] ?? b;
+    path.bezierCurveTo(a.x + dx, height(a) + (height(b) - height(before)) / 6,
+      b.x - dx, height(b) - (height(after) - height(a)) / 6, b.x, height(b));
+  }
+}
+
+/** Close a continuous ribbon at the tips only. The section marks never pinch the silhouette. */
+function ribbon(nodes, top, bottom) {
   const path = new Path2D();
-  path.moveTo(0, -r * left);
-  path.bezierCurveTo(w * .16, -r, w * .74, -r * 1.18, w, -r * right);
-  path.quadraticCurveTo(w * 1.07, 0, w, r * right);
-  path.bezierCurveTo(w * .78, r * 1.08, w * .3, r, 0, r * left);
-  path.quadraticCurveTo(w * .07, 0, 0, -r * left);
+  const first = nodes[0], last = nodes[COUNT];
+  path.moveTo(0, first.y + top * first.radius);
+  trace(path, nodes, top, 1);
+  path.lineTo(last.x, last.y + bottom * last.radius);
+  trace(path, nodes, bottom, -1);
+  path.closePath();
   return path;
 }
 
-/** Paint a translucent chamber, then reveal the luminous tissue up to the remaining fraction. */
-function chamber(ctx, width, cell, index, palette) {
-  const { radius: r, fill, beat } = cell;
-  const [shade, light, pearl] = palette;
-  const skin = membrane(width, r, index);
-  ctx.fillStyle = '#0b2029dd';
-  ctx.fill(skin);
-  ctx.strokeStyle = '#7295a37a';
-  ctx.lineWidth = .9;
-  ctx.stroke(skin);
-  if (!fill) return;
-
+/** Branch the ends into fine, fading capillaries. Keep them outside the measured length. */
+function branches(ctx, node, direction, color) {
   ctx.save();
-  if (fill < 1) {
-    const edge = width * fill;
-    ctx.beginPath();
-    ctx.moveTo(-1, -r * 1.5);
-    ctx.lineTo(edge, -r * 1.5);
-    ctx.quadraticCurveTo(edge + Math.min(width * .09, r), 0, edge, r * 1.5);
-    ctx.lineTo(-1, r * 1.5);
-    ctx.clip();
+  ctx.translate(node.x, node.y);
+  ctx.scale(direction, direction);
+  const r = node.radius;
+  const fade = ctx.createLinearGradient(-3, 0, 30, 0);
+  fade.addColorStop(0, color + '96');
+  fade.addColorStop(1, color + '00');
+  ctx.fillStyle = fade;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.bezierCurveTo(10, -r, 10, 0, 29, -4);
+  ctx.bezierCurveTo(11, 5, 12, 0, 0, r);
+  ctx.fill();
+  ctx.strokeStyle = fade;
+  ctx.lineWidth = 1.25;
+  ctx.beginPath();
+  ctx.moveTo(-49, -r - 3);
+  ctx.bezierCurveTo(-18, -r, -21, -18, 12, -19);
+  ctx.moveTo(-22, -12);
+  ctx.quadraticCurveTo(-12, -16, -10, -24);
+  ctx.moveTo(-6, -r);
+  ctx.bezierCurveTo(9, -r, 6, -14, 25, -12);
+  ctx.moveTo(-18, r + 1);
+  ctx.bezierCurveTo(6, r, -2, 17, 23, 14);
+  ctx.moveTo(5, 12);
+  ctx.quadraticCurveTo(9, 14, 12, 21);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Draw nine translucent folds inside the lumen, leaving the two outer walls intact. */
+function folds(ctx, nodes) {
+  ctx.save();
+  ctx.clip(ribbon(nodes, -.78, .78));
+  const folds = new Path2D();
+  for (const { x, y, radius } of nodes.slice(1, COUNT)) {
+    const r = radius * .8;
+    folds.moveTo(x - 1.2, y - r);
+    folds.quadraticCurveTo(x + 2.7, y, x - 1.2, y + r);
   }
-  const tissue = ctx.createLinearGradient(0, -r, 0, r);
+  ctx.strokeStyle = '#01111de0';
+  ctx.lineWidth = 2.1;
+  ctx.stroke(folds);
+  ctx.translate(1.35, 0);
+  ctx.strokeStyle = '#deffff78';
+  ctx.lineWidth = .9;
+  ctx.stroke(folds);
+  ctx.restore();
+}
+
+/** Clip one column of light to the food level. The pulse changes pressure, never length. */
+function blood(ctx, nodes, edge, palette) {
+  if (!edge) return;
+  const [shade, light, pearl] = palette;
+  const width = nodes[COUNT].x;
+  ctx.save();
+  ctx.beginPath();
+  const curve = Math.min(3, edge, width - edge);
+  ctx.moveTo(0, -16);
+  ctx.lineTo(edge - curve, -16);
+  ctx.quadraticCurveTo(edge + curve, 0, edge - curve, 16);
+  ctx.lineTo(0, 16);
+  ctx.clip();
+  const tissue = ctx.createLinearGradient(0, -11, 0, 11);
   tissue.addColorStop(0, light);
-  tissue.addColorStop(.24, shade);
-  tissue.addColorStop(.58, light);
+  tissue.addColorStop(.25, shade);
+  tissue.addColorStop(.63, light);
   tissue.addColorStop(1, shade);
   ctx.fillStyle = tissue;
-  ctx.fill(skin);
-  ctx.strokeStyle = pearl + 'a8';
-  ctx.stroke(skin);
-  ctx.clip(skin);
+  ctx.fill(ribbon(nodes, -.86, .86));
+  ctx.fillStyle = pearl + '60';
+  ctx.fill(ribbon(nodes, -.77, -.68));
+  ctx.fillStyle = pearl + '33';
+  ctx.fill(ribbon(nodes, .08, .27));
   ctx.globalCompositeOperation = 'lighter';
-  glow(ctx, width * .46, 0, r * 1.3, pearl, .32 + .19 * beat);
-  // The same fine filaments and flecks follow the membrane through every contraction.
-  ctx.strokeStyle = pearl + '42';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.bezierCurveTo(width * .38, -r * .66, width * .63, r * .72, width, 0);
-  ctx.stroke();
-  ctx.fillStyle = pearl + 'ab';
-  for (let j = 1; j <= 9; j++) {
-    const seed = index * 13 + j;
+  // Fine strands under the wall follow the current, crossing the tenth marks.
+  ctx.strokeStyle = pearl + '4a';
+  ctx.lineWidth = .8;
+  for (const side of [-1, 1]) {
     ctx.beginPath();
-    ctx.arc(width * (j + .35 * Math.sin(seed)) / 10, r * .61 * Math.sin(seed * 12.3),
-      .36 + .36 * Math.cos(seed * 7.4) ** 2, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(0, nodes[0].y);
+    for (const { x, y, radius } of nodes.slice(1)) {
+      const dx = width / COUNT;
+      ctx.bezierCurveTo(x - dx * .64, y + side * radius * Math.cos(x * .017),
+        x - dx * .38, y - side * radius * .68, x, y + side * radius * .26);
+    }
+    ctx.stroke();
+  }
+  for (const { x, y, beat } of nodes) {
+    if (beat > .01) glow(ctx, x, y, 28, light, beat * .24);
+  }
+  if (edge < width) {
+    glow(ctx, edge, 0, 19, pearl, .65);
+    ctx.fillStyle = pearl;
+    ctx.fillRect(edge - 2, -14, 2, 28);
   }
   ctx.restore();
 }
 
-/** Draw a continuous halo behind the filled chambers, with a fine strand at either tip. */
-function halo(ctx, width, cells, light) {
-  const step = width / COUNT;
+/** Layer one translucent wall, a continuous fluid core and internal graduations. */
+function artery(ctx, { nodes, edge }, palette) {
+  const width = nodes[COUNT].x;
+  const wall = ribbon(nodes, -1, 1);
+  const empty = '#78a3b4';
+  if (edge) {
+    ctx.save();
+    ctx.translate(edge / 2, 0);
+    ctx.scale((edge / 2 + 17) / 29, 1);
+    glow(ctx, 0, 0, 29, palette[1], .31);
+    ctx.restore();
+  }
+  branches(ctx, nodes[0], -1, edge ? palette[1] : empty);
+  branches(ctx, nodes[COUNT], 1, edge === width ? palette[1] : empty);
+  ctx.fillStyle = '#05101bef';
+  ctx.fill(wall);
   ctx.save();
-  ctx.scale(step, 1);
-  for (const [i, cell] of cells.entries()) {
-    if (!cell.fill) break;
-    ctx.save();
-    ctx.translate(i + .5 * cell.fill, cell.y);
-    ctx.scale(.045, 1);
-    glow(ctx, 0, 0, 27, light, .23 * Math.sqrt(cell.fill));
-    ctx.restore();
-  }
+  ctx.clip(wall);
+  ctx.fillStyle = '#173543';
+  ctx.fill(ribbon(nodes, -.85, .85));
+  ctx.fillStyle = '#091e29';
+  ctx.fill(ribbon(nodes, -.64, .46));
+  blood(ctx, nodes, edge, palette);
+  folds(ctx, nodes);
+  ctx.fillStyle = '#b1eaf455';
+  ctx.fill(ribbon(nodes, -.97, -.88));
+  ctx.fillStyle = '#a0e1ef40';
+  ctx.fill(ribbon(nodes, .81, .91));
   ctx.restore();
-  for (const side of [-1, 1]) {
-    const tip = cells[side < 0 ? 0 : COUNT - 1];
-    ctx.save();
-    ctx.translate(side < 0 ? 0 : width, tip.y);
-    ctx.scale(side, 1);
-    ctx.strokeStyle = tip.fill ? light + '9c' : '#7295a35c';
-    ctx.lineWidth = .8;
-    ctx.beginPath();
-    ctx.moveTo(-step * .65, -tip.radius - 2);
-    ctx.bezierCurveTo(0, -tip.radius * 1.3, step * .07, 5, step * .39, 0);
-    ctx.stroke();
-    ctx.restore();
-  }
+  ctx.strokeStyle = '#a2e0e18c';
+  ctx.lineWidth = .85;
+  ctx.stroke(wall);
 }
 
 /** Size the transparent HUD independently of the camera. Preserve a numeric screen-reader value. */
@@ -134,19 +202,13 @@ export function createReserve(canvas) {
     if (canvas.getAttribute('aria-valuenow') !== value) canvas.setAttribute('aria-valuenow', value);
     if (!canvas.height) return;
     const scale = canvas.height / 60;
-    const width = canvas.width / scale / 1.1;
-    const step = width / COUNT;
-    const cells = reserveShape(fraction, game.heart.age, reduced.matches);
+    const inset = Math.min(canvas.width / scale * .055, 31);
+    const width = canvas.width / scale - inset * 2;
+    const shape = reserveShape(width, fraction, game.heart.age, reduced.matches);
     const palette = fraction <= HEART.criticalAt ? colors.critical : fraction <= .25 ? colors.low : colors.fed;
     ctx.resetTransform();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.setTransform(scale, 0, 0, scale, canvas.width * .05 / 1.1, canvas.height / 2);
-    halo(ctx, width, cells, palette[1]);
-    for (const [i, cell] of cells.entries()) {
-      ctx.save();
-      ctx.translate(i * step + 1.25, cell.y);
-      chamber(ctx, step - 2.5, cell, i, palette);
-      ctx.restore();
-    }
+    ctx.setTransform(scale, 0, 0, scale, inset * scale, canvas.height / 2);
+    artery(ctx, shape, palette);
   };
 }

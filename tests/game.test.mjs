@@ -643,23 +643,27 @@ test('heartbeat distinguishes hidden, heard and close eels and swells at low ene
   assert.deepEqual(heartbeatTarget(game), calm);
 });
 
-test('ten chambers flex from the middle outward without changing the visible reserve', () => {
-  const rest = reserveShape(.56, Infinity, false);
-  const onset = reserveShape(.56, .04, false);
-  const ripple = reserveShape(.56, .1, false);
-  assert.equal(rest.length, 10);
-  assert.ok(onset[4].radius > rest[4].radius);
-  assert.equal(onset[0].radius, rest[0].radius);
-  assert.ok(ripple[0].radius > rest[0].radius);
-  assert.ok(ripple[9].radius > rest[9].radius);
-  assert.deepEqual(reserveShape(.56, .04, true), rest);
-  for (const frame of [rest, onset, ripple]) {
-    assert.ok(frame.slice(0, 5).every(cell => cell.fill === 1));
-    assert.ok(Math.abs(frame[5].fill - .6) < 1e-6);
-    assert.ok(frame.slice(6).every(cell => cell.fill === 0));
+test('one continuous artery swells outward without shifting the internal tenths or fill level', () => {
+  for (const width of [286, 710]) {
+    const sample = (age, reduced = false) => reserveShape(width, .56, age, reduced);
+    const rest = sample(Infinity);
+    const onset = sample(.04);
+    const ripple = sample(.1);
+    assert.ok(onset.nodes[5].radius > rest.nodes[5].radius);
+    assert.equal(onset.nodes[0].radius, rest.nodes[0].radius);
+    assert.ok(ripple.nodes[0].radius > rest.nodes[0].radius);
+    assert.ok(ripple.nodes.at(-1).radius > rest.nodes.at(-1).radius);
+    assert.deepEqual(sample(.04, true), rest);
+    for (const { nodes, edge } of [rest, onset, ripple]) {
+      assert.equal(nodes.length, 11);
+      assert.equal(nodes[0].x, 0);
+      assert.equal(nodes.at(-1).x, width);
+      assert.ok(nodes.every((node, i) => node.radius > 0 && node.x === width * i / 10));
+      assert.ok(Math.abs((edge - nodes[5].x) / (nodes[6].x - nodes[5].x) - .6) < 1e-6);
+    }
+    assert.equal(reserveShape(width, 1, 0, false).edge, width);
+    assert.equal(reserveShape(width, 0, 0, false).edge, 0);
   }
-  assert.ok(reserveShape(1, 0, false).every(cell => cell.fill === 1));
-  assert.ok(reserveShape(0, 0, false).every(cell => cell.fill === 0));
 });
 
 test('vision follows both thuds without audio and opens after feeding or death', () => {
