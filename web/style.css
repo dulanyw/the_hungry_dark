@@ -173,9 +173,17 @@ progress::-moz-progress-bar { background: currentColor }
 canvas.dying { cursor: none }
 canvas.dying ~ #sound:not(:hover, :focus-visible) { opacity: 0 }
 main[data-mode=ended] {
-  background: radial-gradient(ellipse at 50% 41%, #36030780, #080103 42%, #000 74%);
+  background: #000;
+  isolation: isolate;
   backdrop-filter: none;
   overflow-x: hidden;
+}
+main[data-mode=ended]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 41%, #36030780, #080103 42%, #000 74%);
 }
 main[data-mode=ended] .panel { width: 100%; padding: 1.25rem .5rem }
 #game-over { display: none }
@@ -201,7 +209,9 @@ main[data-mode=ended] .panel { width: 100%; padding: 1.25rem .5rem }
   43% { transform: translate(-1px, -1px) }
   100% { transform: none }
 }
-[data-mode=ended] .panel > :not(#state) { animation: surface .74s .65s both }
+[data-mode=ended] .panel > :not(#state),
+main[data-mode=ended]::before,
+main[data-mode=ended]:not([hidden]) + #sound { animation: surface 1.6s ease-in-out 1.15s both }
 @keyframes surface {
   from { visibility: hidden; opacity: 0 }
   to { visibility: visible; opacity: 1 }
